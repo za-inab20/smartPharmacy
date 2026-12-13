@@ -1,3 +1,4 @@
+
 # PharmEasy
 
 Pharmacy web app for Muscat (MERN). Built in the same structure as the Post IT app:
@@ -77,3 +78,6 @@ server already calculates the fee from them.
 - Map and current location (placeholder only)
 - Prescription upload saves the file name only, not the file
 - Online card payment is a form only; nothing is charged or sent
+=======
+# smartPharmacy
+ 95bfaa8a646a14b64efebebeee5cfb7ad69dd288
