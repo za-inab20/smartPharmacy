@@ -1,0 +1,253 @@
+import { useEffect, useState } from "react"
+import { Container, Row, Col, Table, Input } from "reactstrap"
+import { useDispatch, useSelector } from "react-redux"
+import { useNavigate } from "react-router-dom"
+import moment from "moment"
+import StatusPill from "./StatusPill"
+import ProductForm from "./ProductForm"
+import { allOrdersThunk, updateStatusThunk, adminStatsThunk, allCustomersThunk } from "../features/orderSlice.jsx"
+import { getProductsThunk, deleteProductThunk } from "../features/productSlice.jsx"
+import { orderStatuses, paymentLabels, omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
+
+const tabs = ["Orders", "Products", "Customers"]
+
+
+export default function AdminDashboard() {
+    const [tab, setTab] = useState("Orders")
+    const [productFormModal, setProductFormModal] = useState(false)
+    const [productToEdit, setProductToEdit] = useState(null)
+    const [deleteId, setDeleteId] = useState(null)
+    const [message, setMessage] = useState(null)
+
+    const dispatch = useDispatch()
+    const navigate = useNavigate()
+    const currentUser = useSelector((state) => state.user.currentUser)
+    const { allOrders, stats, customers } = useSelector((state) => state.order)
+    const products = useSelector((state) => state.product.products)
+
+    const loadAll = () => {
+        dispatch(adminStatsThunk(currentUser.email))
+        dispatch(allOrdersThunk(currentUser.email))
+        dispatch(getProductsThunk({}))
+        dispatch(allCustomersThunk(currentUser.email))
+    }
+
+    useEffect(() => {
+        dispatch(adminStatsThunk(currentUser.email))
+        dispatch(allOrdersThunk(currentUser.email))
+        dispatch(getProductsThunk({}))
+        dispatch(allCustomersThunk(currentUser.email))
+    }, [dispatch, currentUser.email])
+
+    const handleStatus = async (order, status) => {
+        const result = await dispatch(updateStatusThunk({ orderId: order._id, status, actorEmail: currentUser.email }))
+        setMessage(result.payload?.message || result.payload)
+        loadAll()
+    }
+
+    const handleDelete = async (productId) => {
+        const result = await dispatch(deleteProductThunk({ productId, actorEmail: currentUser.email }))
+        setMessage(result.payload?.message || result.payload)
+        setDeleteId(null)
+        loadAll()
+    }
+
+    const openProductForm = (product) => {
+        setProductToEdit(product)
+        setProductFormModal(true)
+    }
+
+    const statBoxes = stats ? [
+        ["Orders today", stats.ordersToday, `${stats.totalOrders} orders in total`, false],
+        ["Revenue (OMR)", stats.revenue.toFixed(3), "excluding cancelled", false],
+        ["Prescriptions to review", stats.rxToReview, "pending Rx orders", stats.rxToReview > 0],
+        ["Low or out of stock", stats.lowStock, "products under 10 units", stats.lowStock > 0]
+    ] : []
+
+    return (
+        <>
+            <Container className="py-2">
+                <div className="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+                    <div>
+                        <p className="box-topic mb-1">Admin dashboard</p>
+                        <h1 className="m-0">Pharmacy overview</h1>
+                        <small className="muted-text">Today is {moment().format("D MMM YYYY")}.</small>
+                    </div>
+                    <button className="btn ovel-btn btn-pe-outline" onClick={() => navigate("/shop")}>View shop</button>
+                </div>
+
+                <Row className="g-3 mb-4">
+                    {
+                        statBoxes.map(([label, value, hint, alert]) => {
+                            return (
+                                <Col sm={6} lg={3} key={label}>
+                                    <div className={"stat-box" + (alert ? " alert-box" : "")}>
+                                        <span className="small muted-text fw-bold">{label}</span>
+                                        <b>{value}</b>
+                                        <small className="muted-text">{hint}</small>
+                                    </div>
+                                </Col>
+                            )
+                        })
+                    }
+                </Row>
+
+                <div className="d-flex gap-1 border-bottom mb-3">
+                    {
+                        tabs.map((item) => {
+                            return (
+                                <button key={item} className={"tab-btn" + (item == tab ? " active" : "")} onClick={() => setTab(item)}>{item}</button>
+                            )
+                        })
+                    }
+                </div>
+
+                {
+                    (message) &&
+                    <div className="blue-box p-3 mb-3 fw-bold">{message}</div>
+                }
+
+                {/* Orders */}
+                {
+                    (tab == "Orders") &&
+                    <Table responsive hover className="pe-table">
+                        <thead>
+                            <tr>
+                                <th>Order</th>
+                                <th>Customer</th>
+                                <th>Date</th>
+                                <th>Delivery point</th>
+                                <th>Payment</th>
+                                <th className="text-end">Fee</th>
+                                <th className="text-end">Total</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {
+                                allOrders.map((order) => {
+                                    return (
+                                        <tr key={order._id}>
+                                            <td className="fw-bold">{order.orderNo}{order.rxRequired && <span className="rx-small">Rx</span>}</td>
+                                            <td>{order.userData[0]?.userName || "Deleted account"}</td>
+                                            <td>{showDate(order.createdAt)}</td>
+                                            <td>{order.pointName}<small className="d-block muted-text">{order.distanceKm} km</small></td>
+                                            <td>{paymentLabels[order.paymentMethod]}</td>
+                                            <td className="text-end">{omr(order.deliveryFee)}</td>
+                                            <td className="text-end">{omr(order.total)}</td>
+                                            <td style={{ minWidth: "170px" }}>
+                                                {
+                                                    (order.status == "Cancelled") ?
+                                                        <StatusPill status={order.status} />
+                                                        :
+                                                        <Input type="select" bsSize="sm" value={order.status} onChange={(e) => handleStatus(order, e.target.value)}>
+                                                            {orderStatuses.map((status) => <option key={status}>{status}</option>)}
+                                                        </Input>
+                                                }
+                                            </td>
+                                        </tr>
+                                    )
+                                })
+                            }
+                        </tbody>
+                    </Table>
+                }
+
+                {/* Products */}
+                {
+                    (tab == "Products") &&
+                    <>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <span className="muted-text">{products.length} products</span>
+                            <button className="btn ovel-btn btn-pe" onClick={() => openProductForm(null)}>Add product</button>
+                        </div>
+                        <Table responsive hover className="pe-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Category</th>
+                                    <th className="text-end">Price</th>
+                                    <th className="text-end">Stock</th>
+                                    <th>Expiry</th>
+                                    <th>Rx</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {
+                                    products.map((product) => {
+                                        const stock = stockLabel(product.stock)
+                                        return (
+                                            <tr key={product._id}>
+                                                <td><b>{product.productName}</b><small className="d-block muted-text">{product.packSize}</small></td>
+                                                <td>{product.category}</td>
+                                                <td className="text-end">{omr(product.price)}</td>
+                                                <td className="text-end">{product.stock}<small className={"d-block fw-bold " + stock.className}>{stock.text}</small></td>
+                                                <td>{showDate(product.expiryDate)}</td>
+                                                <td>{product.rxRequired ? "Yes" : "No"}</td>
+                                                <td style={{ minWidth: "200px" }}>
+                                                    {
+                                                        (deleteId == product._id) ?
+                                                            <div className="d-flex gap-2 align-items-center">
+                                                                <span className="text-danger fw-bold small">Delete?</span>
+                                                                <button className="btn btn-danger btn-sm" onClick={() => handleDelete(product._id)}>Delete</button>
+                                                                <button className="btn btn-light btn-sm" onClick={() => setDeleteId(null)}>Back</button>
+                                                            </div>
+                                                            :
+                                                            <div className="d-flex gap-2">
+                                                                <button className="btn ovel-btn btn-pe-outline btn-sm" onClick={() => openProductForm(product)}>Edit</button>
+                                                                <button className="btn ovel-btn btn-outline-danger btn-sm" onClick={() => setDeleteId(product._id)}>Delete</button>
+                                                            </div>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        )
+                                    })
+                                }
+                            </tbody>
+                        </Table>
+                    </>
+                }
+
+                {/* Customers */}
+                {
+                    (tab == "Customers") &&
+                    <Table responsive hover className="pe-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Mobile</th>
+                                <th>Joined</th>
+                                <th className="text-end">Orders</th>
+                                <th className="text-end">Spent</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {
+                                customers.map((customer) => {
+                                    return (
+                                        <tr key={customer.email}>
+                                            <td className="fw-bold">{customer.userName}</td>
+                                            <td>{customer.email}</td>
+                                            <td>{customer.phone ? "+968 " + customer.phone : "-"}</td>
+                                            <td>{showDate(customer.createdAt)}</td>
+                                            <td className="text-end">{customer.orders}</td>
+                                            <td className="text-end">{omr(customer.spent)}</td>
+                                        </tr>
+                                    )
+                                })
+                            }
+                        </tbody>
+                    </Table>
+                }
+
+                <ProductForm
+                    isOpen={productFormModal}
+                    toggle={() => { setProductFormModal(false); loadAll() }}
+                    productToEdit={productToEdit}
+                />
+            </Container>
+        </>
+    )
+}

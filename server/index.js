@@ -1,0 +1,803 @@
+import express from "express"
+import cors from "cors"
+import "dotenv/config"
+import dns from "node:dns"
+
+dns.setServers(["8.8.8.8", "8.8.4.4"])
+import mongoose from "mongoose"
+import bcrypt from "bcrypt"
+import userModel from "./models/user.js"
+import productModel from "./models/product.js"
+import deliveryPointModel from "./models/deliveryPoint.js"
+import orderModel from "./models/order.js"
+
+const PharmEasyApp = express()
+
+PharmEasyApp.use(express.json())
+PharmEasyApp.use(cors())
+
+
+const PORT = process.env.PORT || 3000;
+
+PharmEasyApp.listen(PORT, async () => {
+    try {
+        console.log(`Server running at port ${PORT}`);
+        await mongoose.connect(process.env.MONGO_URL)
+        console.log("Database connected !")
+    } catch (err) {
+        console.log(err)
+    }
+})
+
+
+// ------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------
+
+// Money is rounded to 3 decimals (1 OMR = 1000 baisa)
+const round3 = (n) => Math.round(n * 1000) / 1000
+
+// Delivery fee = 0.500 OMR + 0.080 OMR for every km by road
+const BASE_FEE = 0.5
+const PER_KM = 0.08
+const ROAD_FACTOR = 1.25 // roads are longer than a straight line
+const MAX_DISTANCE_KM = 60 // we only deliver around Muscat
+
+// Straight-line distance between two points in km (Haversine formula)
+const distanceInKm = (lat1, lng1, lat2, lng2) => {
+    const toRad = (deg) => deg * Math.PI / 180
+    const dLat = toRad(lat2 - lat1)
+    const dLng = toRad(lng2 - lng1)
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+    return 2 * 6371 * Math.asin(Math.sqrt(a))
+}
+
+// Works out the road distance and delivery fee from the pharmacy to lat/lng
+const deliveryQuote = (lat, lng) => {
+    const straightKm = distanceInKm(Number(process.env.PHARMACY_LAT), Number(process.env.PHARMACY_LNG), lat, lng)
+    const distanceKm = Math.round(straightKm * ROAD_FACTOR * 10) / 10
+    const deliveryFee = round3(BASE_FEE + PER_KM * distanceKm)
+    return { distanceKm, deliveryFee }
+}
+
+// Finds the delivery location: a saved delivery point, or a pin (lat, lng) from the map
+const findLocation = async (pointName, lat, lng) => {
+    if (lat != null && lng != null) {
+        return { pointName: "Pinned location", lat: Number(lat), lng: Number(lng) }
+    }
+    const point = await deliveryPointModel.findOne({ pointName: pointName, isActive: true })
+    if (!point) {
+        return null
+    }
+    return { pointName: point.pointName, lat: point.lat, lng: point.lng }
+}
+
+// Returns the user if they have one of the roles, otherwise null
+const checkRole = async (email, roles) => {
+    const myResult = await userModel.findOne({ email: email })
+    if (myResult && roles.includes(myResult.role)) {
+        return myResult
+    }
+    return null
+}
+
+// Removes the password before a user is sent to the browser
+const safeUser = (user) => {
+    return {
+        email: user.email,
+        userName: user.userName,
+        phone: user.phone,
+        role: user.role,
+        defaultPoint: user.defaultPoint,
+        createdAt: user.createdAt
+    }
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const phonePattern = /^(\+?968\s?)?\d{4}\s?\d{4}$/
+
+// Which status changes each staff role may make: { from status: [allowed new statuses] }
+const allowedChanges = {
+    pharmacist: {
+        "Pending": ["Preparing", "Cancelled"],
+        "Preparing": ["Ready for pickup"]
+    },
+    driver: {
+        "Ready for pickup": ["Out for delivery"],
+        "Out for delivery": ["Delivered"]
+    }
+}
+
+// Puts stock back when an order is cancelled
+const returnStock = async (items) => {
+    for (const item of items) {
+        await productModel.findByIdAndUpdate(item.productId, { $inc: { stock: item.qty } })
+    }
+}
+
+
+// ------------------------------------------------------------
+// Users
+// ------------------------------------------------------------
+
+PharmEasyApp.post("/addUser", async (req, res) => {
+    try {
+        const { email, password, userName, phone } = req.body
+        if (!email || !emailPattern.test(email)) {
+            return res.status(400).send({ message: "Enter a valid email address." })
+        }
+        if (!password || password.length < 6) {
+            return res.status(400).send({ message: "Password must be at least 6 characters." })
+        }
+        if (!userName || userName.trim().length < 3) {
+            return res.status(400).send({ message: "Enter your full name." })
+        }
+        if (!phone || !phonePattern.test(phone)) {
+            return res.status(400).send({ message: "Enter an 8-digit Omani mobile number." })
+        }
+
+        const myResult = await userModel.findOne({ email: email.toLowerCase() })
+        if (myResult) {
+            res.status(400).send({ message: "User already exist!" })
+        } else {
+            const encryptedPassword = await bcrypt.hash(password, 10)
+            const newUser = {
+                email: email.toLowerCase(),
+                password: encryptedPassword,
+                userName: userName.trim(),
+                phone: phone,
+                role: "customer"
+            }
+            await userModel.create(newUser)
+            res.send({ message: "New User Added!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.post("/userLogin", async (req, res) => {
+    try {
+        const myResult = await userModel.findOne({ email: req.body.email?.toLowerCase() })
+        if (myResult) {
+            const chkPassword = await bcrypt.compare(req.body.password, myResult.password)
+            if (chkPassword) {
+                res.send({ currentUser: safeUser(myResult), message: "Login Success !" })
+            } else {
+                res.status(401).send({ message: "Invalid email or password !" })
+            }
+        } else {
+            res.status(401).send({ message: "Invalid email or password !" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.put("/updateUser/:email", async (req, res) => {
+    try {
+        const { userName, phone } = req.body
+        if (!userName || userName.trim().length < 3) {
+            return res.status(400).send({ message: "Enter your full name." })
+        }
+        if (phone && !phonePattern.test(phone)) {
+            return res.status(400).send({ message: "Enter an 8-digit Omani mobile number." })
+        }
+        const myResult = await userModel.findOneAndUpdate(
+            { email: req.params.email },
+            { userName: userName.trim(), phone: phone },
+            { new: true }
+        )
+        if (myResult) {
+            res.send({ currentUser: safeUser(myResult), message: "Profile saved !" })
+        } else {
+            res.status(404).send({ message: "User not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.put("/changePassword/:email", async (req, res) => {
+    try {
+        const myResult = await userModel.findOne({ email: req.params.email })
+        if (!myResult) {
+            return res.status(404).send({ message: "User not found!" })
+        }
+        const chkPassword = await bcrypt.compare(req.body.currentPassword || "", myResult.password)
+        if (!chkPassword) {
+            return res.status(400).send({ message: "Your current password is incorrect." })
+        }
+        if (!req.body.newPassword || req.body.newPassword.length < 6) {
+            return res.status(400).send({ message: "New password must be at least 6 characters." })
+        }
+        myResult.password = await bcrypt.hash(req.body.newPassword, 10)
+        await myResult.save()
+        res.send({ message: "Password updated !" })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.put("/defaultPoint/:email", async (req, res) => {
+    try {
+        if (req.body.defaultPoint) {
+            const point = await deliveryPointModel.findOne({ pointName: req.body.defaultPoint, isActive: true })
+            if (!point) {
+                return res.status(400).send({ message: "That delivery point is not available." })
+            }
+        }
+        const myResult = await userModel.findOneAndUpdate(
+            { email: req.params.email },
+            { defaultPoint: req.body.defaultPoint || "" },
+            { new: true }
+        )
+        if (myResult) {
+            res.send({ currentUser: safeUser(myResult), message: "Default delivery point saved !" })
+        } else {
+            res.status(404).send({ message: "User not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.delete("/deleteUser/:email", async (req, res) => {
+    try {
+        const activeOrder = await orderModel.findOne({
+            email: req.params.email,
+            status: { $in: ["Pending", "Preparing", "Ready for pickup", "Out for delivery"] }
+        })
+        if (activeOrder) {
+            return res.status(400).send({ message: "You have an order in progress. Wait until it is delivered or cancel it first." })
+        }
+        const myResult = await userModel.findOneAndDelete({ email: req.params.email, role: "customer" })
+        if (myResult) {
+            res.send({ message: "Account deleted !" })
+        } else {
+            res.status(404).send({ message: "User not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Admin: every customer with their number of orders and total spent
+PharmEasyApp.get("/allCustomers/:email", async (req, res) => {
+    try {
+        const admin = await checkRole(req.params.email, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const myResult = await userModel.aggregate([
+            {
+                $match: { role: "customer" }
+            },
+            {
+                $lookup: {
+                    from: "OrdersTbl",
+                    localField: "email",
+                    foreignField: "email",
+                    as: "customerOrders"
+                }
+            },
+            {
+                $project: {
+                    _id: 0,
+                    email: 1,
+                    userName: 1,
+                    phone: 1,
+                    createdAt: 1,
+                    orders: { $size: "$customerOrders" },
+                    spent: {
+                        $sum: {
+                            $map: {
+                                input: "$customerOrders",
+                                as: "order",
+                                in: { $cond: [{ $eq: ["$$order.status", "Cancelled"] }, 0, "$$order.total"] }
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                $sort: { createdAt: 1 }
+            }
+        ])
+        res.send({ allCustomers: myResult })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// ------------------------------------------------------------
+// Products
+// ------------------------------------------------------------
+
+// Checks a product before it is added or edited. Returns an error message or null.
+const checkProduct = (product) => {
+    const categories = ["Pain relief", "Vitamins", "Prescription", "Skincare", "Cold & flu", "Devices", "Baby care", "First aid"]
+    if (!product.productName || !product.productName.trim()) return "Enter a product name."
+    if (!product.packSize || !product.packSize.trim()) return "Enter the pack size."
+    if (!categories.includes(product.category)) return "Choose a category."
+    if (!(Number(product.price) > 0)) return "Price must be more than 0.000 OMR."
+    if (!Number.isInteger(Number(product.stock)) || Number(product.stock) < 0) return "Stock must be a whole number, 0 or more."
+    if (!product.expiryDate || new Date(product.expiryDate) <= new Date()) return "Expiry date must be in the future."
+    return null
+}
+
+PharmEasyApp.get("/allProducts", async (req, res) => {
+    try {
+        const filter = { isActive: true }
+        if (req.query.category && req.query.category != "All") {
+            filter.category = req.query.category
+        }
+        if (req.query.search) {
+            const searchText = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            filter.$or = [
+                { productName: { $regex: searchText, $options: "i" } },
+                { category: { $regex: searchText, $options: "i" } },
+                { description: { $regex: searchText, $options: "i" } }
+            ]
+        }
+        const myResult = await productModel.find(filter).sort({ productName: 1 })
+        res.send({ allProducts: myResult })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.get("/loadProduct/:productId", async (req, res) => {
+    try {
+        const myResult = await productModel.findOne({ _id: req.params.productId, isActive: true })
+        if (myResult) {
+            res.send({ message: "Product Loaded!", product: myResult })
+        } else {
+            res.status(404).send({ message: "Product not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(404).send({ message: "Product not found!" })
+    }
+})
+
+
+PharmEasyApp.post("/addProduct", async (req, res) => {
+    try {
+        const staff = await checkRole(req.body.actorEmail, ["pharmacist", "admin"])
+        if (!staff) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const error = checkProduct(req.body)
+        if (error) {
+            return res.status(400).send({ message: error })
+        }
+        const newProduct = {
+            productName: req.body.productName.trim(),
+            packSize: req.body.packSize.trim(),
+            category: req.body.category,
+            price: round3(Number(req.body.price)),
+            stock: Number(req.body.stock),
+            expiryDate: req.body.expiryDate,
+            description: req.body.description || "",
+            howToUse: req.body.howToUse || "",
+            rxRequired: req.body.rxRequired == true
+        }
+        await productModel.create(newProduct)
+        res.send({ message: "Product Added !" })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.put("/editProduct/:productId", async (req, res) => {
+    try {
+        const staff = await checkRole(req.body.actorEmail, ["pharmacist", "admin"])
+        if (!staff) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const error = checkProduct(req.body)
+        if (error) {
+            return res.status(400).send({ message: error })
+        }
+        const myResult = await productModel.findByIdAndUpdate(
+            { _id: req.params.productId },
+            {
+                productName: req.body.productName.trim(),
+                packSize: req.body.packSize.trim(),
+                category: req.body.category,
+                price: round3(Number(req.body.price)),
+                stock: Number(req.body.stock),
+                expiryDate: req.body.expiryDate,
+                description: req.body.description || "",
+                howToUse: req.body.howToUse || "",
+                rxRequired: req.body.rxRequired == true
+            }
+        )
+        if (myResult) {
+            res.send({ message: "Product Updated !" })
+        } else {
+            res.status(404).send({ message: "Product not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+PharmEasyApp.put("/updateStock/:productId", async (req, res) => {
+    try {
+        const staff = await checkRole(req.body.actorEmail, ["pharmacist", "admin"])
+        if (!staff) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const stock = Number(req.body.stock)
+        if (req.body.stock === "" || !Number.isInteger(stock) || stock < 0) {
+            return res.status(400).send({ message: "Stock must be a whole number, 0 or more." })
+        }
+        const myResult = await productModel.findByIdAndUpdate({ _id: req.params.productId }, { stock: stock })
+        if (myResult) {
+            res.send({ message: `${myResult.productName} stock updated to ${stock}` })
+        } else {
+            res.status(404).send({ message: "Product not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Products are hidden instead of deleted, so old orders still make sense
+PharmEasyApp.delete("/deleteProduct/:productId", async (req, res) => {
+    try {
+        const admin = await checkRole(req.body.actorEmail, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const myResult = await productModel.findByIdAndUpdate({ _id: req.params.productId }, { isActive: false })
+        if (myResult) {
+            res.send({ message: "Product Deleted!" })
+        } else {
+            res.status(404).send({ message: "Product not found!" })
+        }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// ------------------------------------------------------------
+// Delivery
+// ------------------------------------------------------------
+
+PharmEasyApp.get("/deliveryPoints", async (req, res) => {
+    try {
+        const myResult = await deliveryPointModel.find({ isActive: true }).sort({ pointName: 1 })
+        const allPoints = myResult.map((point) => {
+            return { ...point.toObject(), ...deliveryQuote(point.lat, point.lng) }
+        })
+        res.send({ allPoints: allPoints })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// { pointName } or { lat, lng } -> distance and delivery fee
+PharmEasyApp.post("/deliveryFee", async (req, res) => {
+    try {
+        const location = await findLocation(req.body.pointName, req.body.lat, req.body.lng)
+        if (!location) {
+            return res.status(400).send({ message: "Choose a delivery point." })
+        }
+        const quote = deliveryQuote(location.lat, location.lng)
+        if (quote.distanceKm > MAX_DISTANCE_KM) {
+            return res.status(400).send({ message: `We only deliver within ${MAX_DISTANCE_KM} km of the pharmacy.` })
+        }
+        res.send({ ...location, ...quote })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// ------------------------------------------------------------
+// Orders
+// ------------------------------------------------------------
+
+// Customer places an order. Prices, stock and the delivery fee are all worked out here.
+PharmEasyApp.post("/addOrder", async (req, res) => {
+    try {
+        const order = req.body
+        const customer = await checkRole(order.email, ["customer"])
+        if (!customer) {
+            return res.status(403).send({ message: "Please sign in as a customer to order." })
+        }
+        if (!order.items || order.items.length == 0) {
+            return res.status(400).send({ message: "Your cart is empty." })
+        }
+        if (!order.wilayat || !order.area || !order.house) {
+            return res.status(400).send({ message: "Enter your wilayat, area and house number." })
+        }
+        if (!order.phone || !phonePattern.test(order.phone)) {
+            return res.status(400).send({ message: "Enter an 8-digit mobile number for the driver." })
+        }
+        if (!["cod", "card", "online"].includes(order.paymentMethod)) {
+            return res.status(400).send({ message: "Choose a payment method." })
+        }
+
+        // 1. Delivery date: today up to 7 days ahead
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        const deliveryDate = new Date(order.deliveryDate + "T00:00:00")
+        const lastDay = new Date(today)
+        lastDay.setDate(lastDay.getDate() + 7)
+        if (isNaN(deliveryDate) || deliveryDate < today || deliveryDate > lastDay) {
+            return res.status(400).send({ message: "Choose a delivery date between today and 7 days from now." })
+        }
+        if (order.timeSlot == "Within 2 hours" && deliveryDate.getTime() != today.getTime()) {
+            return res.status(400).send({ message: "\"Within 2 hours\" is only available for today." })
+        }
+
+        // 2. Delivery distance and fee
+        const location = await findLocation(order.pointName, order.lat, order.lng)
+        if (!location) {
+            return res.status(400).send({ message: "Choose a delivery point." })
+        }
+        const quote = deliveryQuote(location.lat, location.lng)
+        if (quote.distanceKm > MAX_DISTANCE_KM) {
+            return res.status(400).send({ message: `We only deliver within ${MAX_DISTANCE_KM} km of the pharmacy.` })
+        }
+
+        // 3. Items: price and stock always come from the database
+        const items = []
+        for (const line of order.items) {
+            const qty = Number(line.qty)
+            if (!Number.isInteger(qty) || qty < 1 || qty > 10) {
+                return res.status(400).send({ message: "You can order 1 to 10 of each item." })
+            }
+            const product = await productModel.findOne({ _id: line.productId, isActive: true })
+            if (!product) {
+                return res.status(400).send({ message: "A product in your cart is no longer available." })
+            }
+            if (product.stock < qty) {
+                return res.status(400).send({ message: `Only ${product.stock} of ${product.productName} left in stock.` })
+            }
+            if (product.rxRequired && !line.rxFile) {
+                return res.status(400).send({ message: `${product.productName} needs a prescription. Upload it on the product page.` })
+            }
+            items.push({
+                productId: String(product._id),
+                productName: product.productName,
+                category: product.category,
+                packSize: product.packSize,
+                price: product.price,
+                qty: qty,
+                note: line.note || "",
+                rxRequired: product.rxRequired,
+                rxFile: product.rxRequired ? line.rxFile : ""
+            })
+        }
+        const subtotal = round3(items.reduce((sum, item) => sum + item.price * item.qty, 0))
+
+        // 4. Take the items out of stock. "stock: { $gte: qty }" stops two customers buying the last one.
+        const taken = []
+        for (const item of items) {
+            const myResult = await productModel.findOneAndUpdate(
+                { _id: item.productId, stock: { $gte: item.qty } },
+                { $inc: { stock: -item.qty } }
+            )
+            if (!myResult) {
+                await returnStock(taken)
+                return res.status(400).send({ message: `${item.productName} just sold out. Please update your cart.` })
+            }
+            taken.push(item)
+        }
+
+        // 5. Next order number
+        const lastOrder = await orderModel.findOne().sort({ orderNo: -1 })
+        const orderNo = lastOrder ? "PE-" + (Number(lastOrder.orderNo.replace("PE-", "")) + 1) : "PE-10450"
+
+        const newOrder = await orderModel.create({
+            orderNo: orderNo,
+            email: customer.email,
+            items: items,
+            pointName: location.pointName,
+            lat: location.lat,
+            lng: location.lng,
+            wilayat: order.wilayat,
+            area: order.area,
+            way: order.way || "",
+            house: order.house,
+            flat: order.flat || "",
+            landmark: order.landmark || "",
+            phone: order.phone,
+            deliveryDate: deliveryDate,
+            timeSlot: order.timeSlot,
+            deliveryNote: order.deliveryNote || "",
+            distanceKm: quote.distanceKm,
+            deliveryFee: quote.deliveryFee,
+            subtotal: subtotal,
+            total: round3(subtotal + quote.deliveryFee),
+            paymentMethod: order.paymentMethod,
+            isPaid: order.paymentMethod == "online",
+            rxRequired: items.some((item) => item.rxRequired),
+            status: "Pending"
+        })
+        res.send({ message: "Order Placed !", newOrder: newOrder })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Customer: their own orders
+PharmEasyApp.get("/getOrders/:email", async (req, res) => {
+    try {
+        const myResult = await orderModel.find({ email: req.params.email }).sort({ createdAt: -1 })
+        res.send({ userOrders: myResult })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Staff: orders with the customer's name, filtered by role
+PharmEasyApp.get("/allOrders/:email", async (req, res) => {
+    try {
+        const staff = await checkRole(req.params.email, ["pharmacist", "driver", "admin"])
+        if (!staff) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const statusFilter = {
+            pharmacist: { status: { $in: ["Pending", "Preparing", "Ready for pickup"] } },
+            driver: { status: { $in: ["Ready for pickup", "Out for delivery", "Delivered"] } },
+            admin: {}
+        }
+        const myResult = await orderModel.aggregate([
+            {
+                $match: statusFilter[staff.role]
+            },
+            {
+                $lookup: {
+                    from: "UsersTbl",
+                    localField: "email",
+                    foreignField: "email",
+                    as: "userData"
+                }
+            },
+            {
+                $project: {
+                    "userData._id": 0,
+                    "userData.password": 0
+                }
+            },
+            {
+                $sort: { createdAt: -1 }
+            }
+        ])
+        res.send({ allOrders: myResult })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Customer cancels their own order while it is still Pending
+PharmEasyApp.put("/cancelOrder/:orderId", async (req, res) => {
+    try {
+        const myResult = await orderModel.findOne({ _id: req.params.orderId, email: req.body.email })
+        if (!myResult) {
+            return res.status(404).send({ message: "Order not found!" })
+        }
+        if (myResult.status != "Pending") {
+            return res.status(400).send({ message: "This order is already being prepared, so it can no longer be cancelled." })
+        }
+        myResult.status = "Cancelled"
+        await myResult.save()
+        await returnStock(myResult.items)
+        res.send({ message: `Order ${myResult.orderNo} cancelled` })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Pharmacist, driver or admin changes an order's status
+PharmEasyApp.put("/updateOrderStatus/:orderId", async (req, res) => {
+    try {
+        const staff = await checkRole(req.body.actorEmail, ["pharmacist", "driver", "admin"])
+        if (!staff) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const myResult = await orderModel.findById(req.params.orderId)
+        if (!myResult) {
+            return res.status(404).send({ message: "Order not found!" })
+        }
+        const from = myResult.status
+        const to = req.body.status
+        if (from == "Cancelled") {
+            return res.status(400).send({ message: "Cancelled orders cannot be reopened." })
+        }
+        const statuses = ["Pending", "Preparing", "Ready for pickup", "Out for delivery", "Delivered", "Cancelled"]
+        const allowed = staff.role == "admin"
+            ? statuses.includes(to)
+            : (allowedChanges[staff.role][from] || []).includes(to)
+        if (!allowed) {
+            return res.status(400).send({ message: `You can't change an order from "${from}" to "${to}".` })
+        }
+
+        myResult.status = to
+        if (to == "Delivered") {
+            myResult.isPaid = true // cash or card collected by the driver
+        }
+        await myResult.save()
+        if (to == "Cancelled") {
+            await returnStock(myResult.items)
+        }
+        res.send({ message: `${myResult.orderNo} marked ${to}` })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Admin: numbers for the dashboard
+PharmEasyApp.get("/adminStats/:email", async (req, res) => {
+    try {
+        const admin = await checkRole(req.params.email, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "You do not have access to this." })
+        }
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        const ordersToday = await orderModel.countDocuments({ createdAt: { $gte: today } })
+        const totalOrders = await orderModel.countDocuments()
+        const revenue = await orderModel.aggregate([
+            { $match: { status: { $ne: "Cancelled" } } },
+            { $group: { _id: null, total: { $sum: "$total" } } }
+        ])
+        const rxToReview = await orderModel.countDocuments({ status: "Pending", rxRequired: true })
+        const lowStock = await productModel.countDocuments({ isActive: true, stock: { $lt: 10 } })
+        res.send({
+            stats: {
+                ordersToday: ordersToday,
+                totalOrders: totalOrders,
+                revenue: round3(revenue[0]?.total || 0),
+                rxToReview: rxToReview,
+                lowStock: lowStock
+            }
+        })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
