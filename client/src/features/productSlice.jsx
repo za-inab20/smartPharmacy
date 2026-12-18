@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios"
+const serverURL = "https://smartpharmacy-2.onrender.com"
 
-const serverURL = import.meta.env.VITE_API_URL || "http://localhost:3000"
 export const getProductsThunk = createAsyncThunk("productSlice/getProductsThunk", async ({ search = "", category = "All" } = {}, { rejectWithValue }) => {
     try {
         const myResult = await axios.get(serverURL + "/allProducts", { params: { search, category } })
