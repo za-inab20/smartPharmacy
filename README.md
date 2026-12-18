@@ -6,7 +6,7 @@ Pharmacy web app for Muscat (MERN). Built in the same structure as the Post IT a
 - `server/index.js` holds every route. Models are in `server/models/`.
 - `client/src/features/` has the Redux slices (`...Thunk` with axios), `client/src/validations/` the Yup schemas,
   `client/src/components/` the pages, and `client/src/styles/pharmEasyStyles.css` the styles.
-
+//r
 ## Run it
 
 **1. Server** (port 3000)

@@ -10,11 +10,25 @@ import userModel from "./models/user.js"
 import productModel from "./models/product.js"
 import deliveryPointModel from "./models/deliveryPoint.js"
 import orderModel from "./models/order.js"
-
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 const PharmEasyApp = express()
 
+
+PharmEasyApp.use(cors({
+    origin: [
+        "http://localhost:5173",
+        "https://smartpharmacy1.onrender.com"
+    ],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}))
+
 PharmEasyApp.use(express.json())
-PharmEasyApp.use(cors())
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+PharmEasyApp.use(express.static(path.join(__dirname, "client-dist")))
+
 
 
 const PORT = process.env.PORT || 3000;

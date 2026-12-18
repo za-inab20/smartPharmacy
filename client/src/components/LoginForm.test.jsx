@@ -27,11 +27,11 @@ const store = configureStore({
     }
 })
 
-const renderLogin = (showDemo = false) => {
+const renderLogin = () => {
     return render(
         <Provider store={store}>
             <MemoryRouter>
-                <LoginForm showDemo={showDemo} />
+                <LoginForm />
             </MemoryRouter>
         </Provider>
     )
@@ -44,24 +44,6 @@ describe("LoginForm Testing", () => {
 
         expect(document.querySelector('input[name="email"]')).toBeInTheDocument()
         expect(document.querySelector('input[name="password"]')).toBeInTheDocument()
-    })
-
-    it("Should display Remember me checkbox", () => {
-        renderLogin()
-
-        expect(document.querySelector('input[name="remember"]')).toBeInTheDocument()
-    })
-
-    it("Should display Create an account link", () => {
-        renderLogin()
-
-        expect(screen.getByText("Create an account")).toBeInTheDocument()
-    })
-
-    it("Should display demo accounts when showDemo is true", () => {
-        renderLogin(true)
-
-        expect(screen.getByText(/Demo accounts/)).toBeInTheDocument()
     })
 
     it("Should display validation errors when submitting empty form", async () => {

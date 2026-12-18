@@ -1,7 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios"
-
-const serverURL = "http://localhost:3000"
+const serverURL = "https://smartpharmacy-11.onrender.com"
 
 export const getProductsThunk = createAsyncThunk("productSlice/getProductsThunk", async ({ search = "", category = "All" } = {}, { rejectWithValue }) => {
     try {
