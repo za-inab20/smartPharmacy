@@ -1,8 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
-const serverURL = "http://localhost:3000"
-
+const serverURL = import.meta.env.VITE_API_URL || "http://localhost:3000"
 export const loginThunk = createAsyncThunk("userSlice/loginThunk", async (userData, { rejectWithValue }) => {
     try {
         const myResult = await axios.post(serverURL + "/userLogin", userData);
