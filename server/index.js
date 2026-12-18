@@ -10,7 +10,8 @@ import userModel from "./models/user.js"
 import productModel from "./models/product.js"
 import deliveryPointModel from "./models/deliveryPoint.js"
 import orderModel from "./models/order.js"
-
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 const PharmEasyApp = express()
 
 
@@ -24,6 +25,9 @@ PharmEasyApp.use(cors({
 }))
 
 PharmEasyApp.use(express.json())
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+PharmEasyApp.use(express.static(path.join(__dirname, "client-dist")))
 
 
 
