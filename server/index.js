@@ -13,8 +13,18 @@ import orderModel from "./models/order.js"
 
 const PharmEasyApp = express()
 
+
+PharmEasyApp.use(cors({
+    origin: [
+        "http://localhost:5173",
+        "https://smartpharmacy1.onrender.com"
+    ],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}))
+
 PharmEasyApp.use(express.json())
-PharmEasyApp.use(cors())
+
 
 
 const PORT = process.env.PORT || 3000;
