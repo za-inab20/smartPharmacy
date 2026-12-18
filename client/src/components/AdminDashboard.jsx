@@ -26,6 +26,7 @@ export default function AdminDashboard() {
     const products = useSelector((state) => state.product.products)
 
     const loadAll = () => {
+        //load all data
         dispatch(adminStatsThunk(currentUser.email))
         dispatch(allOrdersThunk(currentUser.email))
         dispatch(getProductsThunk({}))
