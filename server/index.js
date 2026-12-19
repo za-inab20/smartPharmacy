@@ -134,42 +134,80 @@ const returnStock = async (items) => {
 // Users
 // ------------------------------------------------------------
 
+
 PharmEasyApp.post("/addUser", async (req, res) => {
     try {
-        const { email, password, userName, phone } = req.body
+        const { email, password, userName, phone, role } = req.body;
+
         if (!email || !emailPattern.test(email)) {
-            return res.status(400).send({ message: "Enter a valid email address." })
-        }
-        if (!password || password.length < 6) {
-            return res.status(400).send({ message: "Password must be at least 6 characters." })
-        }
-        if (!userName || userName.trim().length < 3) {
-            return res.status(400).send({ message: "Enter your full name." })
-        }
-        if (!phone || !phonePattern.test(phone)) {
-            return res.status(400).send({ message: "Enter an 8-digit Omani mobile number." })
+            return res.status(400).send({
+                message: "Enter a valid email address."
+            });
         }
 
-        const myResult = await userModel.findOne({ email: email.toLowerCase() })
-        if (myResult) {
-            res.status(400).send({ message: "User already exist!" })
-        } else {
-            const encryptedPassword = await bcrypt.hash(password, 10)
-            const newUser = {
-                email: email.toLowerCase(),
-                password: encryptedPassword,
-                userName: userName.trim(),
-                phone: phone,
-                role: "customer"
-            }
-            await userModel.create(newUser)
-            res.send({ message: "New User Added!" })
+        if (!password || password.length < 6) {
+            return res.status(400).send({
+                message: "Password must be at least 6 characters."
+            });
         }
+
+        if (!userName || userName.trim().length < 3) {
+            return res.status(400).send({
+                message: "Enter your full name."
+            });
+        }
+
+        if (!phone || !phonePattern.test(phone)) {
+            return res.status(400).send({
+                message: "Enter an 8-digit Omani mobile number."
+            });
+        }
+
+        // Only these roles can register through the public form
+        const allowedRoles = ["customer", "pharmacist", "driver"];
+
+        if (!allowedRoles.includes(role)) {
+            return res.status(400).send({
+                message: "Invalid account type."
+            });
+        }
+
+        const existingUser = await userModel.findOne({
+            email: email.toLowerCase()
+        });
+
+        if (existingUser) {
+            return res.status(400).send({
+                message: "User already exists!"
+            });
+        }
+
+        const encryptedPassword = await bcrypt.hash(password, 10);
+
+        const newUser = {
+            email: email.toLowerCase(),
+            password: encryptedPassword,
+            userName: userName.trim(),
+            phone,
+            role: role
+        };
+
+        const savedUser = await userModel.create(newUser);
+
+        res.status(201).send({
+            message: "New User Added!",
+            currentUser: safeUser(savedUser)
+        });
+
     } catch (err) {
-        console.log(err)
-        res.status(500).send({ message: "Server error !" })
+        console.log(err);
+        res.status(500).send({
+            message: "Server error!"
+        });
     }
-})
+});
+
+
 
 
 PharmEasyApp.post("/userLogin", async (req, res) => {
