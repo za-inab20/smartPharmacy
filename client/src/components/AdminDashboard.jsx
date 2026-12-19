@@ -5,11 +5,12 @@ import { useNavigate } from "react-router-dom"
 import moment from "moment"
 import StatusPill from "./StatusPill"
 import ProductForm from "./ProductForm"
+import EmployeeForm from "./EmployeeForm"
 import { allOrdersThunk, updateStatusThunk, adminStatsThunk, allCustomersThunk } from "../features/orderSlice.jsx"
 import { getProductsThunk, deleteProductThunk } from "../features/productSlice.jsx"
 import { orderStatuses, paymentLabels, omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
 
-const tabs = ["Orders", "Products", "Customers"]
+const tabs = ["Orders", "Products", "Customers", "Employees"]
 
 
 export default function AdminDashboard() {
@@ -241,6 +242,12 @@ export default function AdminDashboard() {
                             }
                         </tbody>
                     </Table>
+                }
+
+                {/* Employees */}
+                {
+                    (tab == "Employees") &&
+                    <EmployeeForm />
                 }
 
                 <ProductForm

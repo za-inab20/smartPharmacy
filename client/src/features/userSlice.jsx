@@ -40,6 +40,24 @@ export const registerThunk = createAsyncThunk(
     }
 );
 
+// Admin: add a pharmacist, driver or admin (does not sign the admin out)
+export const addEmployeeThunk = createAsyncThunk(
+    "userSlice/addEmployeeThunk",
+    async (employeeData, { rejectWithValue }) => {
+        try {
+            const result = await axios.post(
+                serverURL + "/addEmployee",
+                employeeData
+            );
+            return result.data;
+        } catch (error) {
+            return rejectWithValue(
+                error.response?.data?.message || "Error adding employee"
+            );
+        }
+    }
+);
+
 // Update Profile
 export const updateUserThunk = createAsyncThunk(
     "userSlice/updateUserThunk",

@@ -48,6 +48,30 @@ export const registerValidationSchema = yup.object({
 })
 
 
+export const employeeValidationSchema = yup.object({
+    userName: yup.string()
+        .trim()
+        .min(3, "Enter the full name")
+        .required("Full name is required"),
+
+    email: yup.string()
+        .email("Enter a valid email address")
+        .required("Email is required"),
+
+    phone: yup.string()
+        .matches(omanPhone, "Enter an 8-digit Omani mobile number")
+        .required("Mobile number is required"),
+
+    role: yup.string()
+        .oneOf(["pharmacist", "driver", "admin"], "Choose a role")
+        .required("Role is required"),
+
+    password: yup.string()
+        .min(6, "Password must be at least 6 characters")
+        .required("Password is required")
+})
+
+
 export const productValidationSchema = yup.object({
     productName: yup.string()
         .trim()

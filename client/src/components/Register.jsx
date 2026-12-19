@@ -43,7 +43,6 @@ export default function Register() {
         phone: "",
         password: "",
         confPassword: "",
-        role: "customer",
         terms: false
     };
 
@@ -53,11 +52,8 @@ export default function Register() {
             userName: values.userName,
             email: values.email,
             phone: values.phone,
-            password: values.password,
-            role: values.role
+            password: values.password
         };
-
-        console.log("REGISTER DATA:", userData);
 
         const registerResult = await dispatch(
             registerThunk(userData)
@@ -170,28 +166,6 @@ export default function Register() {
                                 component="span"
                                 className="text-danger small"
                             />
-                        </FormGroup>
-
-                        <FormGroup className="p-1">
-                            <Label className="p-1">Account Type</Label>
-
-                            <Field
-                                as="select"
-                                name="role"
-                                className="form-select"
-                            >
-                                <option value="customer">
-                                    Customer
-                                </option>
-
-                                <option value="pharmacist">
-                                    Pharmacist
-                                </option>
-
-                                <option value="driver">
-                                    Driver
-                                </option>
-                            </Field>
                         </FormGroup>
 
                         <Row>

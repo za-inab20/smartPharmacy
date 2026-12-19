@@ -135,79 +135,71 @@ const returnStock = async (items) => {
 // ------------------------------------------------------------
 
 
+// Checks the sign-up details and saves the new user with the given role.
+// Returns [status code, response body].
+const createUser = async (body, role) => {
+    const { email, password, userName, phone } = body
+    if (!email || !emailPattern.test(email)) {
+        return [400, { message: "Enter a valid email address." }]
+    }
+    if (!password || password.length < 6) {
+        return [400, { message: "Password must be at least 6 characters." }]
+    }
+    if (!userName || userName.trim().length < 3) {
+        return [400, { message: "Enter the full name." }]
+    }
+    if (!phone || !phonePattern.test(phone)) {
+        return [400, { message: "Enter an 8-digit Omani mobile number." }]
+    }
+    const existingUser = await userModel.findOne({ email: email.toLowerCase() })
+    if (existingUser) {
+        return [400, { message: "User already exists!" }]
+    }
+    const encryptedPassword = await bcrypt.hash(password, 10)
+    const savedUser = await userModel.create({
+        email: email.toLowerCase(),
+        password: encryptedPassword,
+        userName: userName.trim(),
+        phone: phone,
+        role: role
+    })
+    return [201, { message: "New User Added!", currentUser: safeUser(savedUser) }]
+}
+
+
+// Public sign up: always makes a customer account
 PharmEasyApp.post("/addUser", async (req, res) => {
     try {
-        const { email, password, userName, phone, role } = req.body;
-
-        if (!email || !emailPattern.test(email)) {
-            return res.status(400).send({
-                message: "Enter a valid email address."
-            });
-        }
-
-        if (!password || password.length < 6) {
-            return res.status(400).send({
-                message: "Password must be at least 6 characters."
-            });
-        }
-
-        if (!userName || userName.trim().length < 3) {
-            return res.status(400).send({
-                message: "Enter your full name."
-            });
-        }
-
-        if (!phone || !phonePattern.test(phone)) {
-            return res.status(400).send({
-                message: "Enter an 8-digit Omani mobile number."
-            });
-        }
-
-        // Only these roles can register through the public form
-        const allowedRoles = ["customer", "pharmacist", "driver"];
-
-        if (!allowedRoles.includes(role)) {
-            return res.status(400).send({
-                message: "Invalid account type."
-            });
-        }
-
-        const existingUser = await userModel.findOne({
-            email: email.toLowerCase()
-        });
-
-        if (existingUser) {
-            return res.status(400).send({
-                message: "User already exists!"
-            });
-        }
-
-        const encryptedPassword = await bcrypt.hash(password, 10);
-
-        const newUser = {
-            email: email.toLowerCase(),
-            password: encryptedPassword,
-            userName: userName.trim(),
-            phone,
-            role: role
-        };
-
-        const savedUser = await userModel.create(newUser);
-
-        res.status(201).send({
-            message: "New User Added!",
-            currentUser: safeUser(savedUser)
-        });
-
+        const [status, body] = await createUser(req.body, "customer")
+        res.status(status).send(body)
     } catch (err) {
-        console.log(err);
-        res.status(500).send({
-            message: "Server error!"
-        });
+        console.log(err)
+        res.status(500).send({ message: "Server error!" })
     }
-});
+})
 
 
+// Admin only: adds a pharmacist, driver or another admin
+PharmEasyApp.post("/addEmployee", async (req, res) => {
+    try {
+        const admin = await checkRole(req.body.actorEmail, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "Only an admin can add employees." })
+        }
+        const employeeRoles = ["pharmacist", "driver", "admin"]
+        if (!employeeRoles.includes(req.body.role)) {
+            return res.status(400).send({ message: "Choose pharmacist, driver or admin." })
+        }
+        const [status, body] = await createUser(req.body, req.body.role)
+        if (status == 201) {
+            return res.status(201).send({ message: "Employee added!", employee: body.currentUser })
+        }
+        res.status(status).send(body)
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error!" })
+    }
+})
 
 
 PharmEasyApp.post("/userLogin", async (req, res) => {
