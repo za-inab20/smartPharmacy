@@ -2,7 +2,7 @@ import { Container } from "reactstrap"
 
 
 const developers = [
-    { name: "Zainab Al Kitani", role: "Backend Developer", bio: "Zainab worked on the backend services and API development. She also managed the database and github repository." },
+    { name: "Zainab Al Kitani", role: "Backend Developer", bio: "Zainab worked on the backend services and API development. She also managed the database, GitHub repository, and all test cases." },
     { name: "Naeema Al Rahbi", role: "Frontend Developer", bio: "Naeema is responsible for the frontend development and user interface design. She was also responsible for deploying the Docker containers." },
     { name: "Fatma Al Araimi", role: "Frontend Developer", bio: "Fatma contributes to the frontend development and ensures a good user experience and smooth system flow." },
     { name: "AI Tools Used", role: "AI Tools", bio: "Calude Anthropic was used to generate the initial code for the project, correct errors, find missing elements, and make sure the UX design matches the prototype." }
