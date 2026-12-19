@@ -40,7 +40,7 @@ export default function Landing() {
                         <div className="login-box p-4">
                             <h3>Sign in</h3>
                             <p className="muted-text">Welcome back. Sign in to order and track your deliveries.</p>
-                            <LoginForm showDemo={false} />
+                            <LoginForm />
                         </div>
                     </Col>
                 </Row>

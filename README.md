@@ -6,7 +6,7 @@ Pharmacy web app for Muscat (MERN). Built in the same structure as the Post IT a
 - `server/index.js` holds every route. Models are in `server/models/`.
 - `client/src/features/` has the Redux slices (`...Thunk` with axios), `client/src/validations/` the Yup schemas,
   `client/src/components/` the pages, and `client/src/styles/pharmEasyStyles.css` the styles.
-//r
+
 ## Run it
 
 **1. Server** (port 3000)
@@ -17,10 +17,11 @@ npm install
 copy .env.example .env        (Mac/Linux: cp .env.example .env)
 ```
 
-Put your MongoDB connection string in `.env` as `MONGO_URL`, then:
+Put your MongoDB connection string in `.env` as `MONGO_URL`, and a password for the seeded accounts as
+`SEED_PASSWORD`, then:
 
 ```
-npm run seed                  (adds demo data, deletes what is already there)
+npm run seed                  (adds starting data, deletes what is already there)
 npm run dev
 ```
 
@@ -33,17 +34,6 @@ npm run dev
 ```
 
 Open the address Vite prints (usually http://localhost:5173).
-
-## Demo accounts
-
-Every account's password is **123456**. The Sign in page has a button for each.
-
-| Role | Email |
-|---|---|
-| Customer | user1@example.com (also user2 to user5) |
-| Pharmacist | pharmacist@pharmeasy.om |
-| Driver | driver@pharmeasy.om |
-| Admin | admin@pharmeasy.om |
 
 ## Order flow
 
@@ -78,6 +68,3 @@ server already calculates the fee from them.
 - Map and current location (placeholder only)
 - Prescription upload saves the file name only, not the file
 - Online card payment is a form only; nothing is charged or sent
-=======
-# smartPharmacy
- 95bfaa8a646a14b64efebebeee5cfb7ad69dd288

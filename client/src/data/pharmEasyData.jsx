@@ -46,15 +46,6 @@ export const roleHome = { customer: "/home", pharmacist: "/pharmacist", driver: 
 
 export const roleLabels = { customer: "Customer", pharmacist: "Pharmacist", driver: "Delivery driver", admin: "Admin" }
 
-// Demo accounts made by "npm run seed" in the server folder
-export const demoPassword = "123456"
-export const demoAccounts = [
-    { label: "Customer", email: "user1@example.com" },
-    { label: "Pharmacist", email: "pharmacist@pharmeasy.om" },
-    { label: "Driver", email: "driver@pharmeasy.om" },
-    { label: "Admin", email: "admin@pharmeasy.om" }
-]
-
 // 1.2 -> "1.200 OMR"
 export const omr = (amount) => Number(amount || 0).toFixed(3) + " OMR"
 

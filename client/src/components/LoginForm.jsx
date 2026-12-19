@@ -6,11 +6,11 @@ import { useDispatch, useSelector } from "react-redux"
 import { useNavigate, Link } from "react-router-dom"
 import { loginValidationSchema } from "../validations/pharmEasyValidations.jsx"
 import { loginThunk, resetStatus } from "../features/userSlice.jsx"
-import { roleHome, demoAccounts, demoPassword } from "../data/pharmEasyData.jsx"
+import { roleHome } from "../data/pharmEasyData.jsx"
 
 
 // Used on the landing page and on the Sign in page
-export default function LoginForm({ showDemo }) {
+export default function LoginForm() {
     const { isLoading, isError, message } = useSelector((state) => state.user)
     const dispatch = useDispatch()
     const navigate = useNavigate()
@@ -44,7 +44,7 @@ export default function LoginForm({ showDemo }) {
                 validationSchema={loginValidationSchema}
                 onSubmit={handleLogin}
             >
-                {({ setValues, submitForm }) => (
+                {() => (
                     <Form>
                         <FormGroup className="p-1">
                             <Label className="p-1">Email</Label>
@@ -98,33 +98,6 @@ export default function LoginForm({ showDemo }) {
                                 }
                             </Button>
                         </div>
-
-                        {
-                            (showDemo) &&
-                            <div className="cream-box p-3 mt-3">
-                                <p className="small fw-bold muted-text mb-2">Demo accounts (password: {demoPassword})</p>
-                                <div className="d-flex flex-wrap gap-2">
-                                    {
-                                        demoAccounts.map((account) => {
-                                            return (
-                                                <Button
-                                                    key={account.email}
-                                                    type="button"
-                                                    size="sm"
-                                                    className="ovel-btn btn-pe-outline"
-                                                    onClick={async () => {
-                                                        await setValues({ email: account.email, password: demoPassword, remember: true })
-                                                        submitForm()
-                                                    }}
-                                                >
-                                                    {account.label}
-                                                </Button>
-                                            )
-                                        })
-                                    }
-                                </div>
-                            </div>
-                        }
 
                         <p className="text-center muted-text mt-3 mb-0">
                             New to PharmEasy? <Link to="/register">Create an account</Link>

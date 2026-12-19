@@ -16,7 +16,7 @@ export default function Login() {
                 </div>
                 <hr />
                 <p className="muted-text">Welcome back. Sign in to order and track your deliveries.</p>
-                <LoginForm showDemo={true} />
+                <LoginForm />
             </div>
         </Container>
     )

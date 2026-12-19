@@ -1,4 +1,4 @@
-// Fills the database with demo data:  npm run seed
+// Fills the database with starting data:  npm run seed
 // WARNING: deletes all users, products, delivery points and orders first.
 import "dotenv/config"
 import mongoose from "mongoose"
@@ -8,7 +8,8 @@ import productModel from "./models/product.js"
 import deliveryPointModel from "./models/deliveryPoint.js"
 import orderModel from "./models/order.js"
 
-const demoPassword = "123456"
+// Password for every account the seed creates, set as SEED_PASSWORD in .env
+const seedPassword = process.env.SEED_PASSWORD
 
 const deliveryPoints = [
     { pointName: "Al Amerat", wilayat: "Al Amerat", lat: 23.522, lng: 58.495 },
@@ -71,6 +72,10 @@ const deliveryQuote = (lat, lng) => {
 }
 
 const seed = async () => {
+    if (!seedPassword) {
+        console.log("Add SEED_PASSWORD to server/.env first")
+        return
+    }
     try {
         await mongoose.connect(process.env.MONGO_URL)
         console.log("Database connected ! Clearing old data...")
@@ -81,7 +86,7 @@ const seed = async () => {
 
         const points = await deliveryPointModel.insertMany(deliveryPoints)
         const productDocs = await productModel.insertMany(products)
-        const encryptedPassword = await bcrypt.hash(demoPassword, 10)
+        const encryptedPassword = await bcrypt.hash(seedPassword, 10)
         await userModel.insertMany(users.map((user) => ({ ...user, password: encryptedPassword })))
 
         let orderNumber = 10450
@@ -138,7 +143,7 @@ const seed = async () => {
         }
 
         console.log(`Added ${points.length} delivery points, ${productDocs.length} products, ${users.length} users and ${orders.length} orders.`)
-        console.log(`Every demo account uses the password: ${demoPassword}`)
+        console.log("Every account uses the SEED_PASSWORD from .env")
     } catch (err) {
         console.log(err)
     }
