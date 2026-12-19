@@ -1,11 +1,11 @@
 import { Container } from "reactstrap"
 
-const lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
 
 const developers = [
-    { name: "Naeema Al Rahbi", role: "Lorem ipsum dolor", bio: lorem },
-    { name: "Zainab Al Kitani", role: "Lorem ipsum dolor", bio: lorem },
-    { name: "Fatma Al Araimi", role: "Lorem ipsum dolor", bio: lorem }
+    { name: "Zainab Al Kitani", role: "Backend Developer", bio: "Zainab worked on the backend services and API development. She also managed the database and github repository." },
+    { name: "Naeema Al Rahbi", role: "Frontend Developer", bio: "Naeema is responsible for the frontend development and user interface design. She was also responsible for deploying the Docker containers." },
+    { name: "Fatma Al Araimi", role: "Frontend Developer", bio: "Fatma contributes to the frontend development and ensures a good user experience and smooth system flow." },
+    { name: "AI tools Used", role: "AI Tools", bio: "Calude Anthropic was usedto generate the initial code for the project, correct errors, find missing elements, and make sure the UX design matches the prototype." }
 ]
 
 export default function AboutDevelopers() {
