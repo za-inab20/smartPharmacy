@@ -1,9 +1,8 @@
-import { FaPills, FaCapsules, FaPrescriptionBottleAlt, FaPumpSoap, FaHeadSideCough, FaThermometerHalf, FaBaby, FaFirstAid } from "react-icons/fa"
+import { FaPills, FaCapsules, FaPrescriptionBottleAlt, FaPumpSoap, FaHeadSideCough, FaThermometerHalf, FaBaby, FaFirstAid, FaBoxOpen } from "react-icons/fa"
 import moment from "moment"
 
-export const categories = ["Pain relief", "Vitamins", "Prescription", "Skincare", "Cold & flu", "Devices", "Baby care", "First aid"]
-
-export const categoryIcons = {
+// Categories are stored in MongoDB (CategoriesTbl). Only their icons live here.
+const categoryIcons = {
     "Pain relief": <FaPills />,
     "Vitamins": <FaCapsules />,
     "Prescription": <FaPrescriptionBottleAlt />,
@@ -14,16 +13,8 @@ export const categoryIcons = {
     "First aid": <FaFirstAid />
 }
 
-export const categoryDetails = {
-    "Pain relief": "Paracetamol, ibuprofen and more",
-    "Vitamins": "Daily vitamins and supplements",
-    "Prescription": "Upload your prescription to order",
-    "Skincare": "Cleansers, sunscreen and creams",
-    "Cold & flu": "Lozenges, syrups and sprays",
-    "Devices": "Thermometers and monitors",
-    "Baby care": "Diapers, wipes and feeding",
-    "First aid": "Plasters, bandages and antiseptics"
-}
+// The icon for a category. New categories the admin adds get a box icon.
+export const categoryIcon = (categoryName) => categoryIcons[categoryName] || <FaBoxOpen />
 
 export const wilayats = ["Muscat", "Muttrah", "Bawshar", "Seeb", "Al Amerat", "Qurayyat"]
 

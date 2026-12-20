@@ -1,16 +1,26 @@
 import { Container, Row, Col } from "reactstrap"
 import { FaCheck } from "react-icons/fa"
+import { useEffect } from "react"
+import { useDispatch, useSelector } from "react-redux"
 import { useNavigate } from "react-router-dom"
 import LoginForm from "./LoginForm"
-import { categories, categoryIcons, categoryDetails } from "../data/pharmEasyData.jsx"
+import { getCategoriesThunk } from "../features/categorySlice.jsx"
+import { categoryIcon } from "../data/pharmEasyData.jsx"
 
 const steps = [
     ["Choose your products", "Browse medicines, vitamins and everyday care. Pick a quantity and add a private note for the pharmacist."],
-    ["Choose your delivery point", "Pick a delivery point and type your address. The delivery fee updates with the distance."],
+    ["Pin your delivery location", "Drop a pin on the map or use your current location, then type your address. The delivery fee updates with the distance."],
     ["Pay and track", "Pay cash or card on delivery, or online. Follow your order from preparing to delivered."]
 ]
 
 export default function Landing() {
+    const dispatch = useDispatch()
+    const categories = useSelector((state) => state.category.categories)
+
+    useEffect(() => {
+        dispatch(getCategoriesThunk())
+    }, [dispatch])
+
     const navigate = useNavigate()
 
     return (
@@ -74,11 +84,11 @@ export default function Landing() {
                         {
                             categories.map((category) => {
                                 return (
-                                    <Col xs={6} md={3} key={category}>
+                                    <Col xs={6} md={3} key={category._id}>
                                         <div className="pe-box p-3 h-100 m-0" role="button" onClick={() => navigate("/login")}>
-                                            <span className="category-icon mb-2">{categoryIcons[category]}</span>
-                                            <h6 className="m-0">{category}</h6>
-                                            <small className="muted-text">{categoryDetails[category]}</small>
+                                            <span className="category-icon mb-2">{categoryIcon(category.categoryName)}</span>
+                                            <h6 className="m-0">{category.categoryName}</h6>
+                                            <small className="muted-text">{category.description}</small>
                                         </div>
                                     </Col>
                                 )

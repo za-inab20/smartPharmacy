@@ -1,11 +1,11 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Modal, ModalBody, FormGroup, Label, Button, Row, Col, Alert } from "reactstrap"
 import { Formik, Form, Field, ErrorMessage } from "formik"
 import { FaBoxOpen } from "react-icons/fa"
 import { useDispatch, useSelector } from "react-redux"
 import { addProductThunk, editProductThunk, getProductsThunk } from "../features/productSlice.jsx"
 import { productValidationSchema, dateValue } from "../validations/pharmEasyValidations.jsx"
-import { categories } from "../data/pharmEasyData.jsx"
+import { getCategoriesThunk } from "../features/categorySlice.jsx"
 
 
 // Add a new product, or edit one when productToEdit is passed in
@@ -14,7 +14,12 @@ export default function ProductForm({ isOpen, toggle, productToEdit }) {
 
     const dispatch = useDispatch()
     const currentUser = useSelector((state) => state.user.currentUser)
+    const categories = useSelector((state) => state.category.categories)
     const editing = productToEdit != null
+
+    useEffect(() => {
+        if (isOpen) dispatch(getCategoriesThunk({ includeHidden: true }))
+    }, [dispatch, isOpen])
 
     const initialValues = {
         productName: productToEdit?.productName || "",
@@ -84,7 +89,15 @@ export default function ProductForm({ isOpen, toggle, productToEdit }) {
                                         <Label className="p-1">Category</Label>
                                         <Field as="select" name="category" className="form-select">
                                             <option value="">Choose a category</option>
-                                            {categories.map((category) => <option key={category}>{category}</option>)}
+                                            {
+                                                categories
+                                                    .filter((category) => category.isActive || category.categoryName == productToEdit?.category)
+                                                    .map((category) => (
+                                                        <option key={category._id} value={category.categoryName}>
+                                                            {category.categoryName}{category.isActive ? "" : " (hidden)"}{category.rxRequired ? " · Rx only" : ""}
+                                                        </option>
+                                                    ))
+                                            }
                                         </Field>
                                         <ErrorMessage name="category" component="div" className="text-danger small" />
                                     </FormGroup>

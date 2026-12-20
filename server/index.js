@@ -9,6 +9,7 @@ import bcrypt from "bcrypt"
 import customerModel from "./models/customer.js"
 import employeeModel from "./models/employee.js"
 import productModel from "./models/product.js"
+import categoryModel from "./models/category.js"
 import orderModel from "./models/order.js"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -392,12 +393,18 @@ PharmEasyApp.get("/allCustomers/:email", async (req, res) => {
 // Products
 // ------------------------------------------------------------
 
-// Checks a product before it is added or edited. Returns an error message or null.
-const checkProduct = (product) => {
-    const categories = ["Pain relief", "Vitamins", "Prescription", "Skincare", "Cold & flu", "Devices", "Baby care", "First aid"]
-    if (!product.productName || !product.productName.trim()) return "Enter a product name."
-    if (!product.packSize || !product.packSize.trim()) return "Enter the pack size."
-    if (!categories.includes(product.category)) return "Choose a category."
+// Checks a product before it is added or edited. Returns [error message or null, its category].
+// allowHidden: an existing product may stay in a category the admin has hidden
+const checkProduct = async (product, allowHidden = false) => {
+    if (!product.productName || !product.productName.trim()) return ["Enter a product name."]
+    if (!product.packSize || !product.packSize.trim()) return ["Enter the pack size."]
+    const category = await categoryModel.findOne(allowHidden ? { categoryName: product.category } : { categoryName: product.category, isActive: true })
+    if (!category) return ["Choose a category."]
+    const error = checkProductNumbers(product)
+    return [error, category]
+}
+
+const checkProductNumbers = (product) => {
     if (!(Number(product.price) > 0)) return "Price must be more than 0.000 OMR."
     if (!Number.isInteger(Number(product.stock)) || Number(product.stock) < 0) return "Stock must be a whole number, 0 or more."
     if (!product.expiryDate || new Date(product.expiryDate) <= new Date()) return "Expiry date must be in the future."
@@ -410,9 +417,14 @@ PharmEasyApp.get("/allProducts", async (req, res) => {
         // Expired products are hidden from the shop. Staff dashboards send includeExpired=true to still see them.
         if (req.query.includeExpired != "true") {
             filter.expiryDate = { $gt: new Date() }
+            // Products in a hidden category are not shown in the shop either
+            const shownCategories = await categoryModel.find({ isActive: true }).distinct("categoryName")
+            filter.category = { $in: shownCategories }
         }
         if (req.query.category && req.query.category != "All") {
-            filter.category = req.query.category
+            filter.category = (filter.category && !filter.category.$in.includes(req.query.category))
+                ? "__hidden__"
+                : req.query.category
         }
         if (req.query.search) {
             const searchText = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -433,7 +445,8 @@ PharmEasyApp.get("/allProducts", async (req, res) => {
 
 PharmEasyApp.get("/loadProduct/:productId", async (req, res) => {
     try {
-        const myResult = await productModel.findOne({ _id: req.params.productId, isActive: true, expiryDate: { $gt: new Date() } })
+        const shownCategories = await categoryModel.find({ isActive: true }).distinct("categoryName")
+        const myResult = await productModel.findOne({ _id: req.params.productId, isActive: true, expiryDate: { $gt: new Date() }, category: { $in: shownCategories } })
         if (myResult) {
             res.send({ message: "Product Loaded!", product: myResult })
         } else {
@@ -452,7 +465,7 @@ PharmEasyApp.post("/addProduct", async (req, res) => {
         if (!staff) {
             return res.status(403).send({ message: "You do not have access to this." })
         }
-        const error = checkProduct(req.body)
+        const [error, category] = await checkProduct(req.body)
         if (error) {
             return res.status(400).send({ message: error })
         }
@@ -465,7 +478,8 @@ PharmEasyApp.post("/addProduct", async (req, res) => {
             expiryDate: req.body.expiryDate,
             description: req.body.description || "",
             howToUse: req.body.howToUse || "",
-            rxRequired: req.body.rxRequired == true
+            // Products in a prescription-only category always need a prescription
+            rxRequired: req.body.rxRequired == true || category.rxRequired
         }
         await productModel.create(newProduct)
         res.send({ message: "Product Added !" })
@@ -482,7 +496,7 @@ PharmEasyApp.put("/editProduct/:productId", async (req, res) => {
         if (!staff) {
             return res.status(403).send({ message: "You do not have access to this." })
         }
-        const error = checkProduct(req.body)
+        const [error, category] = await checkProduct(req.body, true)
         if (error) {
             return res.status(400).send({ message: error })
         }
@@ -497,7 +511,7 @@ PharmEasyApp.put("/editProduct/:productId", async (req, res) => {
                 expiryDate: req.body.expiryDate,
                 description: req.body.description || "",
                 howToUse: req.body.howToUse || "",
-                rxRequired: req.body.rxRequired == true
+                rxRequired: req.body.rxRequired == true || category.rxRequired
             }
         )
         if (myResult) {
@@ -548,6 +562,166 @@ PharmEasyApp.delete("/deleteProduct/:productId", async (req, res) => {
         } else {
             res.status(404).send({ message: "Product not found!" })
         }
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+
+// ------------------------------------------------------------
+// Categories
+// ------------------------------------------------------------
+
+// Checks a category before it is added or edited. Returns an error message or null.
+const checkCategory = (category) => {
+    if (!category.categoryName || category.categoryName.trim().length < 3) return "Enter a category name (at least 3 letters)."
+    if (category.categoryName.trim().length > 30) return "Keep the category name under 30 characters."
+    if (category.description && category.description.length > 80) return "Keep the description under 80 characters."
+    if (!Number.isInteger(Number(category.sortOrder)) || Number(category.sortOrder) < 1) return "Position must be a whole number, 1 or more."
+    return null
+}
+
+// Everyone: the categories shown in the shop. Staff send includeHidden=true to see hidden ones too.
+// Each category comes back with how many products it has.
+PharmEasyApp.get("/allCategories", async (req, res) => {
+    try {
+        const filter = (req.query.includeHidden == "true") ? {} : { isActive: true }
+        const myResult = await categoryModel.aggregate([
+            {
+                $match: filter
+            },
+            {
+                $lookup: {
+                    from: "ProductsTbl",
+                    localField: "categoryName",
+                    foreignField: "category",
+                    as: "categoryProducts"
+                }
+            },
+            {
+                $project: {
+                    categoryName: 1,
+                    description: 1,
+                    sortOrder: 1,
+                    rxRequired: 1,
+                    isActive: 1,
+                    createdAt: 1,
+                    // deleted products stay in ProductsTbl with isActive: false, so they are not counted
+                    productCount: {
+                        $size: {
+                            $filter: { input: "$categoryProducts", as: "product", cond: { $eq: ["$$product.isActive", true] } }
+                        }
+                    }
+                }
+            },
+            {
+                $sort: { sortOrder: 1, categoryName: 1 }
+            }
+        ])
+        res.send({ allCategories: myResult })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Admin: adds a category
+PharmEasyApp.post("/addCategory", async (req, res) => {
+    try {
+        const admin = await checkRole(req.body.actorEmail, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "Only an admin can manage categories." })
+        }
+        const error = checkCategory(req.body)
+        if (error) {
+            return res.status(400).send({ message: error })
+        }
+        const categoryName = req.body.categoryName.trim()
+        const sameName = await categoryModel.findOne({ categoryName: { $regex: "^" + categoryName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" } })
+        if (sameName) {
+            return res.status(400).send({ message: "A category with this name already exists." })
+        }
+        await categoryModel.create({
+            categoryName: categoryName,
+            description: (req.body.description || "").trim(),
+            sortOrder: Number(req.body.sortOrder),
+            rxRequired: req.body.rxRequired == true,
+            isActive: req.body.isActive != false
+        })
+        res.send({ message: "Category Added !" })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Admin: edits a category. Renaming it also renames it on all its products.
+PharmEasyApp.put("/editCategory/:categoryId", async (req, res) => {
+    try {
+        const admin = await checkRole(req.body.actorEmail, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "Only an admin can manage categories." })
+        }
+        const error = checkCategory(req.body)
+        if (error) {
+            return res.status(400).send({ message: error })
+        }
+        const oldCategory = await categoryModel.findById(req.params.categoryId)
+        if (!oldCategory) {
+            return res.status(404).send({ message: "Category not found!" })
+        }
+        const categoryName = req.body.categoryName.trim()
+        const sameName = await categoryModel.findOne({
+            _id: { $ne: oldCategory._id },
+            categoryName: { $regex: "^" + categoryName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" }
+        })
+        if (sameName) {
+            return res.status(400).send({ message: "A category with this name already exists." })
+        }
+        const rxRequired = req.body.rxRequired == true
+        await categoryModel.findByIdAndUpdate(oldCategory._id, {
+            categoryName: categoryName,
+            description: (req.body.description || "").trim(),
+            sortOrder: Number(req.body.sortOrder),
+            rxRequired: rxRequired,
+            isActive: req.body.isActive != false
+        })
+        if (categoryName != oldCategory.categoryName) {
+            await productModel.updateMany({ category: oldCategory.categoryName }, { category: categoryName })
+        }
+        // Making a category prescription-only makes all of its products need a prescription
+        if (rxRequired) {
+            await productModel.updateMany({ category: categoryName }, { rxRequired: true })
+        }
+        res.send({ message: "Category Updated !" })
+    } catch (err) {
+        console.log(err)
+        res.status(500).send({ message: "Server error !" })
+    }
+})
+
+
+// Admin: deletes a category, but only if no products use it
+PharmEasyApp.delete("/deleteCategory/:categoryId", async (req, res) => {
+    try {
+        const admin = await checkRole(req.body.actorEmail, ["admin"])
+        if (!admin) {
+            return res.status(403).send({ message: "Only an admin can manage categories." })
+        }
+        const category = await categoryModel.findById(req.params.categoryId)
+        if (!category) {
+            return res.status(404).send({ message: "Category not found!" })
+        }
+        const productCount = await productModel.countDocuments({ category: category.categoryName, isActive: true })
+        if (productCount > 0) {
+            return res.status(400).send({ message: `${category.categoryName} still has ${productCount} product${productCount == 1 ? "" : "s"}. Move them to another category first, or hide the category instead.` })
+        }
+        await categoryModel.findByIdAndDelete(category._id)
+        res.send({ message: "Category Deleted !" })
     } catch (err) {
         console.log(err)
         res.status(500).send({ message: "Server error !" })

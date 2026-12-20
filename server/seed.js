@@ -1,11 +1,13 @@
 // Fills the database with starting data:  npm run seed
-// WARNING: deletes all customers, employees, products and orders first.
+// WARNING: deletes all customers, employees, categories, products and orders first.
 import "dotenv/config"
 import mongoose from "mongoose"
 import bcrypt from "bcrypt"
 import customerModel from "./models/customer.js"
 import employeeModel from "./models/employee.js"
 import productModel from "./models/product.js"
+import categoryModel from "./models/category.js"
+import defaultCategories from "./defaultCategories.js"
 import orderModel from "./models/order.js"
 
 // Password for every account the seed creates, set as SEED_PASSWORD in .env
@@ -82,9 +84,11 @@ const seed = async () => {
         console.log("Database connected ! Clearing old data...")
         await customerModel.deleteMany()
         await employeeModel.deleteMany()
+        await categoryModel.deleteMany()
         await productModel.deleteMany()
         await orderModel.deleteMany()
 
+        const categoryDocs = await categoryModel.insertMany(defaultCategories)
         const productDocs = await productModel.insertMany(products)
         const encryptedPassword = await bcrypt.hash(seedPassword, 10)
         // Customers go in CustomersTbl (no role field), staff go in EmployeesTbl
@@ -146,7 +150,7 @@ const seed = async () => {
             await orderModel.collection.updateOne({ _id: newOrder._id }, { $set: { createdAt: placedAt } })
         }
 
-        console.log(`Added ${productDocs.length} products, ${customers.length} customers, ${employees.length} employees and ${orders.length} orders.`)
+        console.log(`Added ${categoryDocs.length} categories, ${productDocs.length} products, ${customers.length} customers, ${employees.length} employees and ${orders.length} orders.`)
         console.log("Every account uses the SEED_PASSWORD from .env")
     } catch (err) {
         console.log(err)

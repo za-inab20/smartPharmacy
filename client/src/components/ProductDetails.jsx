@@ -8,7 +8,7 @@ import QuantityStepper from "./QuantityStepper"
 import { loadProductThunk } from "../features/productSlice.jsx"
 import { addToCart } from "../features/cartSlice.jsx"
 import { addToCartValidationSchema } from "../validations/pharmEasyValidations.jsx"
-import { categoryIcons, omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
+import { categoryIcon, omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
 
 
 export default function ProductDetails() {
@@ -61,7 +61,7 @@ export default function ProductDetails() {
                 <Row className="g-4">
                     <Col lg={6}>
                         <div className="product-hero">
-                            {categoryIcons[product.category]}
+                            {categoryIcon(product.category)}
                             {product.rxRequired && <span className="rx-tag">Rx required</span>}
                         </div>
                     </Col>

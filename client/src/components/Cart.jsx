@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom"
 import CheckoutSteps from "./CheckoutSteps"
 import QuantityStepper from "./QuantityStepper"
 import { updateQty, updateNote, removeFromCart } from "../features/cartSlice.jsx"
-import { categoryIcons, omr } from "../data/pharmEasyData.jsx"
+import { categoryIcon, omr } from "../data/pharmEasyData.jsx"
 
 
 export default function Cart() {
@@ -43,7 +43,7 @@ export default function Cart() {
                             cartItems.map((item) => {
                                 return (
                                     <div key={item.productId} className="pe-box p-3 d-flex flex-wrap gap-3">
-                                        <div className="thumb">{categoryIcons[item.category]}</div>
+                                        <div className="thumb">{categoryIcon(item.category)}</div>
                                         <div className="flex-grow-1" style={{ minWidth: "200px" }}>
                                             <h5 className="m-0">{item.productName}</h5>
                                             <small className="muted-text">

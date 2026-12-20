@@ -11,7 +11,7 @@ import {
   setCategory,
 } from "../features/productSlice.jsx";
 
-import { categories } from "../data/pharmEasyData.jsx";
+import { getCategoriesThunk } from "../features/categorySlice.jsx";
 
 export default function Home() {
   const dispatch = useDispatch();
@@ -21,11 +21,18 @@ export default function Home() {
   const { products, search, category, isLoading, isError, message } =
     useSelector((state) => state.product);
 
+  const categories = useSelector((state) => state.category.categories);
+
   const currentUser = useSelector((state) => state.user.currentUser);
 
   const role = currentUser?.role;
   const isAdminView = role === "admin";
   const isCustomer = role === "customer";
+
+  // Load the shop's categories from MongoDB
+  useEffect(() => {
+    dispatch(getCategoriesThunk());
+  }, [dispatch]);
 
   // Load products from MongoDB
   useEffect(() => {
@@ -107,7 +114,7 @@ export default function Home() {
 
       {/* Categories */}
       <div className="d-flex flex-wrap gap-2 mb-3">
-        {["All", ...categories].map((item) => (
+        {["All", ...categories.map((item) => item.categoryName)].map((item) => (
           <button
             key={item}
             className={"chip" + (item === category ? " active" : "")}

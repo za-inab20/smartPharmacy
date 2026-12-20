@@ -1,6 +1,6 @@
 
 import {
-    categoryIcons,
+    categoryIcon,
     omr,
     stockLabel
 } from "../data/pharmEasyData.jsx";
@@ -15,7 +15,7 @@ export default function ProductCard({ product, onChoose }) {
             {/* Product image / category icon */}
             <div className="product-img">
 
-                {categoryIcons[product.category]}
+                {categoryIcon(product.category)}
 
                 {product.rxRequired && (
                     <span className="rx-tag">

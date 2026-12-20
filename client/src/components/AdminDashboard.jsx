@@ -6,12 +6,14 @@ import moment from "moment"
 import StatusPill from "./StatusPill"
 import ProductForm from "./ProductForm"
 import EmployeeForm from "./EmployeeForm"
+import CategoryForm from "./CategoryForm"
 import { allOrdersThunk, updateStatusThunk, adminStatsThunk, allCustomersThunk } from "../features/orderSlice.jsx"
 import { getProductsThunk, deleteProductThunk } from "../features/productSlice.jsx"
+import { getCategoriesThunk, editCategoryThunk, deleteCategoryThunk } from "../features/categorySlice.jsx"
 import ExpiryWarning from "./ExpiryWarning"
 import { orderStatuses, paymentLabels, omr, showDate, stockLabel, expiryLabel } from "../data/pharmEasyData.jsx"
 
-const tabs = ["Orders", "Products", "Customers", "Employees"]
+const tabs = ["Orders", "Products", "Categories", "Customers", "Employees"]
 
 
 export default function AdminDashboard() {
@@ -19,6 +21,9 @@ export default function AdminDashboard() {
     const [productFormModal, setProductFormModal] = useState(false)
     const [productToEdit, setProductToEdit] = useState(null)
     const [deleteId, setDeleteId] = useState(null)
+    const [categoryFormModal, setCategoryFormModal] = useState(false)
+    const [categoryToEdit, setCategoryToEdit] = useState(null)
+    const [deleteCategoryId, setDeleteCategoryId] = useState(null)
     const [message, setMessage] = useState(null)
 
     const dispatch = useDispatch()
@@ -26,12 +31,14 @@ export default function AdminDashboard() {
     const currentUser = useSelector((state) => state.user.currentUser)
     const { allOrders, stats, customers } = useSelector((state) => state.order)
     const products = useSelector((state) => state.product.products)
+    const categories = useSelector((state) => state.category.categories)
 
     const loadAll = () => {
         //load all data
         dispatch(adminStatsThunk(currentUser.email))
         dispatch(allOrdersThunk(currentUser.email))
         dispatch(getProductsThunk({ includeExpired: true }))
+        dispatch(getCategoriesThunk({ includeHidden: true }))
         dispatch(allCustomersThunk(currentUser.email))
     }
 
@@ -39,6 +46,7 @@ export default function AdminDashboard() {
         dispatch(adminStatsThunk(currentUser.email))
         dispatch(allOrdersThunk(currentUser.email))
         dispatch(getProductsThunk({ includeExpired: true }))
+        dispatch(getCategoriesThunk({ includeHidden: true }))
         dispatch(allCustomersThunk(currentUser.email))
     }, [dispatch, currentUser.email])
 
@@ -52,6 +60,26 @@ export default function AdminDashboard() {
         const result = await dispatch(deleteProductThunk({ productId, actorEmail: currentUser.email }))
         setMessage(result.payload?.message || result.payload)
         setDeleteId(null)
+        loadAll()
+    }
+
+    const openCategoryForm = (category) => {
+        setCategoryToEdit(category)
+        setCategoryFormModal(true)
+    }
+
+    // Show or hide a category in the shop
+    const toggleCategory = async (category) => {
+        const categoryData = { ...category, isActive: !category.isActive, actorEmail: currentUser.email }
+        const result = await dispatch(editCategoryThunk({ categoryId: category._id, categoryData }))
+        setMessage(result.payload?.message || result.payload)
+        loadAll()
+    }
+
+    const handleDeleteCategory = async (categoryId) => {
+        const result = await dispatch(deleteCategoryThunk({ categoryId, actorEmail: currentUser.email }))
+        setMessage(result.payload?.message || result.payload)
+        setDeleteCategoryId(null)
         loadAll()
     }
 
@@ -215,6 +243,62 @@ export default function AdminDashboard() {
                     </>
                 }
 
+                {/* Categories */}
+                {
+                    (tab == "Categories") &&
+                    <>
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <span className="muted-text">{categories.length} categories · {categories.filter((category) => !category.isActive).length} hidden from the shop</span>
+                            <button className="btn ovel-btn btn-pe" onClick={() => openCategoryForm(null)}>Add category</button>
+                        </div>
+                        <Table responsive hover className="pe-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Category</th>
+                                    <th className="text-end">Products</th>
+                                    <th>Rx only</th>
+                                    <th>In shop</th>
+                                    <th>Added</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {
+                                    categories.map((category) => {
+                                        return (
+                                            <tr key={category._id} className={category.isActive ? "" : "table-secondary"}>
+                                                <td>{category.sortOrder}</td>
+                                                <td><b>{category.categoryName}</b><small className="d-block muted-text">{category.description}</small></td>
+                                                <td className="text-end">{category.productCount}</td>
+                                                <td>{category.rxRequired ? "Yes" : "No"}</td>
+                                                <td>{category.isActive ? <span className="text-success fw-bold small">Shown</span> : <span className="muted-text fw-bold small">Hidden</span>}</td>
+                                                <td>{showDate(category.createdAt)}</td>
+                                                <td style={{ minWidth: "260px" }}>
+                                                    {
+                                                        (deleteCategoryId == category._id) ?
+                                                            <div className="d-flex gap-2 align-items-center">
+                                                                <span className="text-danger fw-bold small">Delete?</span>
+                                                                <button className="btn btn-danger btn-sm" onClick={() => handleDeleteCategory(category._id)}>Delete</button>
+                                                                <button className="btn btn-light btn-sm" onClick={() => setDeleteCategoryId(null)}>Back</button>
+                                                            </div>
+                                                            :
+                                                            <div className="d-flex gap-2">
+                                                                <button className="btn ovel-btn btn-pe-outline btn-sm" onClick={() => openCategoryForm(category)}>Edit</button>
+                                                                <button className="btn ovel-btn btn-pe-outline btn-sm" onClick={() => toggleCategory(category)}>{category.isActive ? "Hide" : "Show"}</button>
+                                                                <button className="btn ovel-btn btn-outline-danger btn-sm" onClick={() => setDeleteCategoryId(category._id)}>Delete</button>
+                                                            </div>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        )
+                                    })
+                                }
+                            </tbody>
+                        </Table>
+                    </>
+                }
+
                 {/* Customers */}
                 {
                     (tab == "Customers") &&
@@ -253,6 +337,13 @@ export default function AdminDashboard() {
                     (tab == "Employees") &&
                     <EmployeeForm />
                 }
+
+                <CategoryForm
+                    isOpen={categoryFormModal}
+                    toggle={() => setCategoryFormModal(false)}
+                    categoryToEdit={categoryToEdit}
+                    nextPosition={categories.length + 1}
+                />
 
                 <ProductForm
                     isOpen={productFormModal}

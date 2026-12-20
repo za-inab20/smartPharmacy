@@ -72,6 +72,24 @@ export const employeeValidationSchema = yup.object({
 })
 
 
+export const categoryValidationSchema = yup.object({
+    categoryName: yup.string()
+        .trim()
+        .min(3, "At least 3 letters")
+        .max(30, "Keep it under 30 characters")
+        .required("Category name is required"),
+
+    description: yup.string()
+        .max(80, "Keep the description under 80 characters"),
+
+    sortOrder: yup.number()
+        .typeError("Position must be a number")
+        .integer("Position must be a whole number")
+        .min(1, "Position starts at 1")
+        .required("Position is required")
+})
+
+
 export const productValidationSchema = yup.object({
     productName: yup.string()
         .trim()
