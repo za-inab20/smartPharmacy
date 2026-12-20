@@ -65,6 +65,17 @@ export const stockLabel = (stock) => {
     return { text: "In stock", className: "text-success" }
 }
 
+// Products that expire within this many days get an "Expiring soon" warning
+export const EXPIRING_SOON_DAYS = 30
+
+// Expired products are hidden from customers; staff still see them with a warning
+export const expiryLabel = (expiryDate) => {
+    const daysLeft = moment(expiryDate).startOf("day").diff(moment().startOf("day"), "days")
+    if (daysLeft <= 0) return { status: "expired", text: "Expired · hidden from shop", className: "text-danger" }
+    if (daysLeft <= EXPIRING_SOON_DAYS) return { status: "soon", text: `Expires in ${daysLeft} day${daysLeft == 1 ? "" : "s"}`, className: "text-warning-emphasis" }
+    return { status: "ok", text: "", className: "" }
+}
+
 export const fullAddress = (order) => {
     const parts = [order.house, order.flat, order.way, order.area, order.wilayat].filter((part) => part)
     return parts.join(", ") + (order.landmark ? ` (${order.landmark})` : "")

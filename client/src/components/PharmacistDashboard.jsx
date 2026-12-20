@@ -6,7 +6,8 @@ import StatusPill from "./StatusPill"
 import ProductForm from "./ProductForm"
 import { allOrdersThunk, updateStatusThunk } from "../features/orderSlice.jsx"
 import { getProductsThunk, updateStockThunk } from "../features/productSlice.jsx"
-import { omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
+import ExpiryWarning from "./ExpiryWarning"
+import { omr, showDate, stockLabel, expiryLabel } from "../data/pharmEasyData.jsx"
 
 
 // One order card. The buttons for the card are passed in as children.
@@ -74,13 +75,14 @@ function OrderSection({ title, orders, empty, buttons }) {
 function StockRow({ product, onEdit, onUpdate }) {
     const [stockValue, setStockValue] = useState(product.stock)
     const stock = stockLabel(product.stock)
+    const expiry = expiryLabel(product.expiryDate)
 
     return (
-        <tr>
+        <tr className={expiry.status == "expired" ? "table-danger" : ""}>
             <td><b>{product.productName}</b><small className="d-block muted-text">{product.packSize}{product.rxRequired ? " · Rx" : ""}</small></td>
             <td>{product.category}</td>
             <td className="text-end">{omr(product.price)}</td>
-            <td>{showDate(product.expiryDate)}</td>
+            <td>{showDate(product.expiryDate)}{expiry.text && <small className={"d-block fw-bold " + expiry.className}>{expiry.text}</small>}</td>
             <td>{product.stock}<small className={"d-block fw-bold " + stock.className}>{stock.text}</small></td>
             <td>
                 <div className="d-flex gap-2">
@@ -108,7 +110,7 @@ export default function PharmacistDashboard() {
 
     useEffect(() => {
         dispatch(allOrdersThunk(currentUser.email))
-        dispatch(getProductsThunk({}))
+        dispatch(getProductsThunk({ includeExpired: true }))
     }, [dispatch, currentUser.email])
 
     const handleStatus = async (order, status) => {
@@ -116,13 +118,13 @@ export default function PharmacistDashboard() {
         setMessage(result.payload?.message || result.payload)
         setRejectId(null)
         dispatch(allOrdersThunk(currentUser.email))
-        dispatch(getProductsThunk({})) // stock comes back when an order is rejected
+        dispatch(getProductsThunk({ includeExpired: true })) // stock comes back when an order is rejected
     }
 
     const handleStock = async (product, stock) => {
         const result = await dispatch(updateStockThunk({ productId: product._id, stock, actorEmail: currentUser.email }))
         setMessage(result.payload?.message || result.payload)
-        dispatch(getProductsThunk({}))
+        dispatch(getProductsThunk({ includeExpired: true }))
     }
 
     const openProductForm = (product) => {
@@ -149,6 +151,8 @@ export default function PharmacistDashboard() {
                         <button className="btn ovel-btn btn-pe" onClick={() => openProductForm(null)}>Add product</button>
                     }
                 </div>
+
+                <ExpiryWarning products={products} />
 
                 <div className="d-flex gap-1 border-bottom mb-4">
                     {

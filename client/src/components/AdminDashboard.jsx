@@ -8,7 +8,8 @@ import ProductForm from "./ProductForm"
 import EmployeeForm from "./EmployeeForm"
 import { allOrdersThunk, updateStatusThunk, adminStatsThunk, allCustomersThunk } from "../features/orderSlice.jsx"
 import { getProductsThunk, deleteProductThunk } from "../features/productSlice.jsx"
-import { orderStatuses, paymentLabels, omr, showDate, stockLabel } from "../data/pharmEasyData.jsx"
+import ExpiryWarning from "./ExpiryWarning"
+import { orderStatuses, paymentLabels, omr, showDate, stockLabel, expiryLabel } from "../data/pharmEasyData.jsx"
 
 const tabs = ["Orders", "Products", "Customers", "Employees"]
 
@@ -30,14 +31,14 @@ export default function AdminDashboard() {
         //load all data
         dispatch(adminStatsThunk(currentUser.email))
         dispatch(allOrdersThunk(currentUser.email))
-        dispatch(getProductsThunk({}))
+        dispatch(getProductsThunk({ includeExpired: true }))
         dispatch(allCustomersThunk(currentUser.email))
     }
 
     useEffect(() => {
         dispatch(adminStatsThunk(currentUser.email))
         dispatch(allOrdersThunk(currentUser.email))
-        dispatch(getProductsThunk({}))
+        dispatch(getProductsThunk({ includeExpired: true }))
         dispatch(allCustomersThunk(currentUser.email))
     }, [dispatch, currentUser.email])
 
@@ -93,6 +94,8 @@ export default function AdminDashboard() {
                         })
                     }
                 </Row>
+
+                <ExpiryWarning products={products} />
 
                 <div className="d-flex gap-1 border-bottom mb-3">
                     {
@@ -179,13 +182,14 @@ export default function AdminDashboard() {
                                 {
                                     products.map((product) => {
                                         const stock = stockLabel(product.stock)
+                                        const expiry = expiryLabel(product.expiryDate)
                                         return (
-                                            <tr key={product._id}>
+                                            <tr key={product._id} className={expiry.status == "expired" ? "table-danger" : ""}>
                                                 <td><b>{product.productName}</b><small className="d-block muted-text">{product.packSize}</small></td>
                                                 <td>{product.category}</td>
                                                 <td className="text-end">{omr(product.price)}</td>
                                                 <td className="text-end">{product.stock}<small className={"d-block fw-bold " + stock.className}>{stock.text}</small></td>
-                                                <td>{showDate(product.expiryDate)}</td>
+                                                <td>{showDate(product.expiryDate)}{expiry.text && <small className={"d-block fw-bold " + expiry.className}>{expiry.text}</small>}</td>
                                                 <td>{product.rxRequired ? "Yes" : "No"}</td>
                                                 <td style={{ minWidth: "200px" }}>
                                                     {

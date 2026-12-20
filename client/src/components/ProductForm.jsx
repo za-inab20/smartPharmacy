@@ -35,7 +35,7 @@ export default function ProductForm({ isOpen, toggle, productToEdit }) {
             : await dispatch(addProductThunk(productData))
 
         if (result.meta.requestStatus == "fulfilled") {
-            await dispatch(getProductsThunk({}))
+            await dispatch(getProductsThunk({ includeExpired: true }))
             setError(null)
             resetForm()
             toggle()

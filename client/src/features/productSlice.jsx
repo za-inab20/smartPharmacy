@@ -7,10 +7,10 @@ const serverURL = "https://smartpharmacy-11.onrender.com";
 // Get all products
 export const getProductsThunk = createAsyncThunk(
     "productSlice/getProductsThunk",
-    async ({ search = "", category = "All" } = {}, { rejectWithValue }) => {
+    async ({ search = "", category = "All", includeExpired = false } = {}, { rejectWithValue }) => {
         try {
             const myResult = await axios.get(serverURL + "/allProducts", {
-                params: { search, category }
+                params: { search, category, includeExpired }
             });
 
             return myResult.data;

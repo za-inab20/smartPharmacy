@@ -387,6 +387,10 @@ const checkProduct = (product) => {
 PharmEasyApp.get("/allProducts", async (req, res) => {
     try {
         const filter = { isActive: true }
+        // Expired products are hidden from the shop. Staff dashboards send includeExpired=true to still see them.
+        if (req.query.includeExpired != "true") {
+            filter.expiryDate = { $gt: new Date() }
+        }
         if (req.query.category && req.query.category != "All") {
             filter.category = req.query.category
         }
@@ -409,7 +413,7 @@ PharmEasyApp.get("/allProducts", async (req, res) => {
 
 PharmEasyApp.get("/loadProduct/:productId", async (req, res) => {
     try {
-        const myResult = await productModel.findOne({ _id: req.params.productId, isActive: true })
+        const myResult = await productModel.findOne({ _id: req.params.productId, isActive: true, expiryDate: { $gt: new Date() } })
         if (myResult) {
             res.send({ message: "Product Loaded!", product: myResult })
         } else {
@@ -626,6 +630,9 @@ PharmEasyApp.post("/addOrder", async (req, res) => {
             const product = await productModel.findOne({ _id: line.productId, isActive: true })
             if (!product) {
                 return res.status(400).send({ message: "A product in your cart is no longer available." })
+            }
+            if (new Date(product.expiryDate) <= new Date()) {
+                return res.status(400).send({ message: `${product.productName} is no longer available. Please remove it from your cart.` })
             }
             if (product.stock < qty) {
                 return res.status(400).send({ message: `Only ${product.stock} of ${product.productName} left in stock.` })
