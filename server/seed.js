@@ -67,8 +67,8 @@ const round3 = (n) => Math.round(n * 1000) / 1000
 
 const deliveryQuote = (lat, lng) => {
     const toRad = (deg) => deg * Math.PI / 180
-    const lat1 = Number(process.env.PHARMACY_LAT)
-    const lng1 = Number(process.env.PHARMACY_LNG)
+    const lat1 = Number(process.env.PHARMACY_LAT) || 23.588
+    const lng1 = Number(process.env.PHARMACY_LNG) || 58.383
     const a = Math.sin(toRad(lat - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat)) * Math.sin(toRad(lng - lng1) / 2) ** 2
     const distanceKm = Math.round(2 * 6371 * Math.asin(Math.sqrt(a)) * 1.25 * 10) / 10
     return { distanceKm, deliveryFee: round3(0.5 + 0.08 * distanceKm) }

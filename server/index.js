@@ -10,6 +10,7 @@ import customerModel from "./models/customer.js"
 import employeeModel from "./models/employee.js"
 import productModel from "./models/product.js"
 import categoryModel from "./models/category.js"
+import defaultCategories from "./defaultCategories.js"
 import orderModel from "./models/order.js"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -39,6 +40,11 @@ PharmEasyApp.listen(PORT, async () => {
         console.log(`Server running at port ${PORT}`);
         await mongoose.connect(process.env.MONGO_URL)
         console.log("Database connected !")
+        // First run only: fill CategoriesTbl with the 8 starting categories if it is empty
+        if (await categoryModel.countDocuments() == 0) {
+            await categoryModel.insertMany(defaultCategories)
+            console.log(`Added ${defaultCategories.length} starting categories to CategoriesTbl`)
+        }
     } catch (err) {
         console.log(err)
     }
@@ -58,6 +64,11 @@ const PER_KM = 0.08
 const ROAD_FACTOR = 1.25 // roads are longer than a straight line
 const MAX_DISTANCE_KM = 60 // we only deliver around Muscat
 
+// The pharmacy's location, from .env (PHARMACY_LAT / PHARMACY_LNG). If they are missing, for example on a
+// host where only MONGO_URL was set, the pharmacy in Bawshar is used so the delivery fee still works.
+const PHARMACY_LAT = Number(process.env.PHARMACY_LAT) || 23.588
+const PHARMACY_LNG = Number(process.env.PHARMACY_LNG) || 58.383
+
 // Straight-line distance between two points in km (Haversine formula)
 const distanceInKm = (lat1, lng1, lat2, lng2) => {
     const toRad = (deg) => deg * Math.PI / 180
@@ -69,7 +80,7 @@ const distanceInKm = (lat1, lng1, lat2, lng2) => {
 
 // Works out the road distance and delivery fee from the pharmacy to lat/lng
 const deliveryQuote = (lat, lng) => {
-    const straightKm = distanceInKm(Number(process.env.PHARMACY_LAT), Number(process.env.PHARMACY_LNG), lat, lng)
+    const straightKm = distanceInKm(PHARMACY_LAT, PHARMACY_LNG, lat, lng)
     const distanceKm = Math.round(straightKm * ROAD_FACTOR * 10) / 10
     const deliveryFee = round3(BASE_FEE + PER_KM * distanceKm)
     return { distanceKm, deliveryFee }
