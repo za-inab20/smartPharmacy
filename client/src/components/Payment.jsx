@@ -247,9 +247,6 @@ export default function Payment() {
                                             {
                                                 (values.paymentMethod == "online") &&
                                                 <div className="mt-3">
-                                                    <Alert color="warning" className="py-2 small">
-                                                        Prototype only. Use made-up details; nothing is charged and card details are not sent anywhere.
-                                                    </Alert>
                                                     <FormGroup>
                                                         <Label className="p-1">Name on card</Label>
                                                         <Field type="text" name="cardName" className="form-control" />

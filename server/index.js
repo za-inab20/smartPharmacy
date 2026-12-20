@@ -1043,3 +1043,20 @@ PharmEasyApp.get("/adminStats/:email", async (req, res) => {
         res.status(500).send({ message: "Server error !" })
     }
 })
+
+
+// ------------------------------------------------------------
+// React pages
+// ------------------------------------------------------------
+
+// Any other page the browser asks for (/login, /admin, /cart ...) gets the React app, so React Router
+// can show it. Without this, refreshing a page or opening a link to it gives "Cannot GET /login".
+// This must stay below every API route.
+PharmEasyApp.use((req, res, next) => {
+    if (req.method == "GET" && req.accepts("html")) {
+        return res.sendFile(path.join(__dirname, "client-dist", "index.html"), (err) => {
+            if (err) next()
+        })
+    }
+    next()
+})
