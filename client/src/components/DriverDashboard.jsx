@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Container, Row, Col, Table } from "reactstrap"
 import { useDispatch, useSelector } from "react-redux"
 import StatusPill from "./StatusPill"
-import MapPlaceholder from "./MapPlaceholder"
+import LocationPicker from "./LocationPicker"
 import { allOrdersThunk, updateStatusThunk } from "../features/orderSlice.jsx"
 import { omr, showDate, fullAddress } from "../data/pharmEasyData.jsx"
 
@@ -29,7 +29,12 @@ function DeliveryCard({ order, children }) {
             </div>
             <Row className="g-3">
                 <Col md={6}>
-                    <MapPlaceholder height={200} label={"Route to " + order.pointName} />
+                    {
+                        (order.lat != null) ?
+                            <LocationPicker pin={{ lat: order.lat, lng: order.lng }} height={200} label={order.pointName} />
+                            :
+                            <p className="muted-text">No map pin for this order.</p>
+                    }
                 </Col>
                 <Col md={6}>
                     <dl className="info-list mb-3" style={{ borderTop: 0, paddingTop: 0 }}>

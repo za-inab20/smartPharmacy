@@ -94,19 +94,19 @@ export const changePasswordThunk = createAsyncThunk(
     }
 );
 
-// Default Delivery Point
-export const defaultPointThunk = createAsyncThunk(
-    "userSlice/defaultPointThunk",
-    async ({ email, defaultPoint }, { rejectWithValue }) => {
+// Saved delivery location (a map pin). Send lat / lng as null to remove it.
+export const defaultLocationThunk = createAsyncThunk(
+    "userSlice/defaultLocationThunk",
+    async ({ email, lat, lng }, { rejectWithValue }) => {
         try {
             const result = await axios.put(
-                serverURL + "/defaultPoint/" + encodeURIComponent(email),
-                { defaultPoint }
+                serverURL + "/defaultLocation/" + encodeURIComponent(email),
+                { lat, lng }
             );
             return result.data;
         } catch (error) {
             return rejectWithValue(
-                error.response?.data?.message || "Error saving delivery point"
+                error.response?.data?.message || "Error saving delivery location"
             );
         }
     }
@@ -237,19 +237,19 @@ const userSlice = createSlice({
                 state.message = action.payload;
             })
 
-            // Default Delivery Point
-            .addCase(defaultPointThunk.pending, (state) => {
+            // Saved delivery location
+            .addCase(defaultLocationThunk.pending, (state) => {
                 state.isLoading = true;
                 state.isError = false;
                 state.message = null;
             })
-            .addCase(defaultPointThunk.fulfilled, (state, action) => {
+            .addCase(defaultLocationThunk.fulfilled, (state, action) => {
                 state.isLoading = false;
                 state.isSuccess = true;
                 state.currentUser = action.payload.currentUser;
                 state.message = action.payload.message;
             })
-            .addCase(defaultPointThunk.rejected, (state, action) => {
+            .addCase(defaultLocationThunk.rejected, (state, action) => {
                 state.isLoading = false;
                 state.isError = true;
                 state.message = action.payload;

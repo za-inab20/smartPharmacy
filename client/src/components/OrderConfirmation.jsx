@@ -38,7 +38,7 @@ export default function OrderConfirmation() {
 
                     <Row className="g-3 my-3">
                         <Col md={4}>
-                            <span className="small-topic">Delivery point</span>
+                            <span className="small-topic">Delivery location</span>
                             <b className="d-block">{order.pointName}</b>
                             <small className="muted-text">{fullAddress(order)}</small>
                         </Col>

@@ -4,7 +4,8 @@ import { useDispatch, useSelector } from "react-redux"
 import { useNavigate, Link } from "react-router-dom"
 import StatusPill from "./StatusPill"
 import OrderTracker from "./OrderTracker"
-import { getOrdersThunk, getPointsThunk } from "../features/orderSlice.jsx"
+import LocationPicker from "./LocationPicker"
+import { getOrdersThunk } from "../features/orderSlice.jsx"
 import { activeStatuses, omr } from "../data/pharmEasyData.jsx"
 
 
@@ -12,18 +13,16 @@ export default function CustomerDashboard() {
     const dispatch = useDispatch()
     const navigate = useNavigate()
     const currentUser = useSelector((state) => state.user.currentUser)
-    const { ordersByUser, points } = useSelector((state) => state.order)
+    const { ordersByUser } = useSelector((state) => state.order)
 
     useEffect(() => {
         dispatch(getOrdersThunk(currentUser.email))
-        dispatch(getPointsThunk())
     }, [dispatch, currentUser.email])
 
     const activeOrders = ordersByUser.filter((order) => activeStatuses.includes(order.status))
     const totalSpent = ordersByUser
         .filter((order) => order.status != "Cancelled")
         .reduce((sum, order) => sum + order.total, 0)
-    const defaultPoint = points.find((point) => point.pointName == currentUser.defaultPoint)
 
     return (
         <>
@@ -78,12 +77,11 @@ export default function CustomerDashboard() {
                     </Col>
                     <Col lg={4}>
                         <div className="pe-box p-4">
-                            <h5>Default delivery point</h5>
+                            <h5>Saved delivery location</h5>
                             {
-                                (defaultPoint) ?
-                                    <div className="blue-box p-3 mb-3">
-                                        <b className="text-dark">{defaultPoint.pointName}</b>
-                                        <small className="d-block">{defaultPoint.distanceKm} km · delivery {omr(defaultPoint.deliveryFee)}</small>
+                                (currentUser.defaultLocation) ?
+                                    <div className="mb-3">
+                                        <LocationPicker pin={currentUser.defaultLocation} height={200} label="Saved location" />
                                     </div>
                                     :
                                     <p className="muted-text">Not set yet.</p>

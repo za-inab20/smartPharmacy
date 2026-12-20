@@ -6,9 +6,9 @@ import dns from "node:dns"
 dns.setServers(["8.8.8.8", "8.8.4.4"])
 import mongoose from "mongoose"
 import bcrypt from "bcrypt"
-import userModel from "./models/user.js"
+import customerModel from "./models/customer.js"
+import employeeModel from "./models/employee.js"
 import productModel from "./models/product.js"
-import deliveryPointModel from "./models/deliveryPoint.js"
 import orderModel from "./models/order.js"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -74,21 +74,31 @@ const deliveryQuote = (lat, lng) => {
     return { distanceKm, deliveryFee }
 }
 
-// Finds the delivery location: a saved delivery point, or a pin (lat, lng) from the map
-const findLocation = async (pointName, lat, lng) => {
-    if (lat != null && lng != null) {
-        return { pointName: "Pinned location", lat: Number(lat), lng: Number(lng) }
-    }
-    const point = await deliveryPointModel.findOne({ pointName: pointName, isActive: true })
-    if (!point) {
+// Checks the pin the customer dropped on the map. Returns { lat, lng } or null.
+const checkPin = (lat, lng) => {
+    if (lat === null || lat === undefined || lat === "" || lng === null || lng === undefined || lng === "") {
         return null
     }
-    return { pointName: point.pointName, lat: point.lat, lng: point.lng }
+    const pin = { lat: Number(lat), lng: Number(lng) }
+    if (isNaN(pin.lat) || isNaN(pin.lng) || Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) {
+        return null
+    }
+    return pin
+}
+
+// Finds an account in CustomersTbl or EmployeesTbl. Customers have no role field, so it is added here.
+const findAccount = async (email) => {
+    const customer = await customerModel.findOne({ email: email })
+    if (customer) {
+        customer.role = "customer"
+        return customer
+    }
+    return await employeeModel.findOne({ email: email })
 }
 
 // Returns the user if they have one of the roles, otherwise null
 const checkRole = async (email, roles) => {
-    const myResult = await userModel.findOne({ email: email })
+    const myResult = await findAccount(email)
     if (myResult && roles.includes(myResult.role)) {
         return myResult
     }
@@ -96,13 +106,16 @@ const checkRole = async (email, roles) => {
 }
 
 // Removes the password before a user is sent to the browser
-const safeUser = (user) => {
+const safeUser = (user, role) => {
+    const savedPin = user.defaultLocation && user.defaultLocation.lat != null
+        ? { lat: user.defaultLocation.lat, lng: user.defaultLocation.lng }
+        : null
     return {
         email: user.email,
         userName: user.userName,
         phone: user.phone,
-        role: user.role,
-        defaultPoint: user.defaultPoint,
+        role: role || user.role,
+        defaultLocation: savedPin,
         createdAt: user.createdAt
     }
 }
@@ -151,19 +164,22 @@ const createUser = async (body, role) => {
     if (!phone || !phonePattern.test(phone)) {
         return [400, { message: "Enter an 8-digit Omani mobile number." }]
     }
-    const existingUser = await userModel.findOne({ email: email.toLowerCase() })
+    // An email can only be used once, whether it belongs to a customer or an employee
+    const existingUser = await findAccount(email.toLowerCase())
     if (existingUser) {
         return [400, { message: "User already exists!" }]
     }
     const encryptedPassword = await bcrypt.hash(password, 10)
-    const savedUser = await userModel.create({
+    const newAccount = {
         email: email.toLowerCase(),
         password: encryptedPassword,
         userName: userName.trim(),
-        phone: phone,
-        role: role
-    })
-    return [201, { message: "New User Added!", currentUser: safeUser(savedUser) }]
+        phone: phone
+    }
+    const savedUser = (role == "customer")
+        ? await customerModel.create(newAccount)
+        : await employeeModel.create({ ...newAccount, role: role })
+    return [201, { message: "New User Added!", currentUser: safeUser(savedUser, role) }]
 }
 
 
@@ -204,7 +220,7 @@ PharmEasyApp.post("/addEmployee", async (req, res) => {
 
 PharmEasyApp.post("/userLogin", async (req, res) => {
     try {
-        const myResult = await userModel.findOne({ email: req.body.email?.toLowerCase() })
+        const myResult = await findAccount(req.body.email?.toLowerCase())
         if (myResult) {
             const chkPassword = await bcrypt.compare(req.body.password, myResult.password)
             if (chkPassword) {
@@ -231,13 +247,18 @@ PharmEasyApp.put("/updateUser/:email", async (req, res) => {
         if (phone && !phonePattern.test(phone)) {
             return res.status(400).send({ message: "Enter an 8-digit Omani mobile number." })
         }
-        const myResult = await userModel.findOneAndUpdate(
+        const account = await findAccount(req.params.email)
+        if (!account) {
+            return res.status(404).send({ message: "User not found!" })
+        }
+        const accountModel = (account.role == "customer") ? customerModel : employeeModel
+        const myResult = await accountModel.findOneAndUpdate(
             { email: req.params.email },
             { userName: userName.trim(), phone: phone },
             { new: true }
         )
         if (myResult) {
-            res.send({ currentUser: safeUser(myResult), message: "Profile saved !" })
+            res.send({ currentUser: safeUser(myResult, account.role), message: "Profile saved !" })
         } else {
             res.status(404).send({ message: "User not found!" })
         }
@@ -250,7 +271,7 @@ PharmEasyApp.put("/updateUser/:email", async (req, res) => {
 
 PharmEasyApp.put("/changePassword/:email", async (req, res) => {
     try {
-        const myResult = await userModel.findOne({ email: req.params.email })
+        const myResult = await findAccount(req.params.email)
         if (!myResult) {
             return res.status(404).send({ message: "User not found!" })
         }
@@ -271,21 +292,23 @@ PharmEasyApp.put("/changePassword/:email", async (req, res) => {
 })
 
 
-PharmEasyApp.put("/defaultPoint/:email", async (req, res) => {
+// Customer saves (or clears) the pin used to start every checkout
+PharmEasyApp.put("/defaultLocation/:email", async (req, res) => {
     try {
-        if (req.body.defaultPoint) {
-            const point = await deliveryPointModel.findOne({ pointName: req.body.defaultPoint, isActive: true })
-            if (!point) {
-                return res.status(400).send({ message: "That delivery point is not available." })
+        const pin = checkPin(req.body.lat, req.body.lng)
+        if (pin) {
+            const quote = deliveryQuote(pin.lat, pin.lng)
+            if (quote.distanceKm > MAX_DISTANCE_KM) {
+                return res.status(400).send({ message: `We only deliver within ${MAX_DISTANCE_KM} km of the pharmacy.` })
             }
         }
-        const myResult = await userModel.findOneAndUpdate(
+        const myResult = await customerModel.findOneAndUpdate(
             { email: req.params.email },
-            { defaultPoint: req.body.defaultPoint || "" },
+            pin ? { defaultLocation: pin } : { $unset: { defaultLocation: 1 } },
             { new: true }
         )
         if (myResult) {
-            res.send({ currentUser: safeUser(myResult), message: "Default delivery point saved !" })
+            res.send({ currentUser: safeUser(myResult, "customer"), message: pin ? "Delivery location saved !" : "Delivery location removed !" })
         } else {
             res.status(404).send({ message: "User not found!" })
         }
@@ -305,7 +328,7 @@ PharmEasyApp.delete("/deleteUser/:email", async (req, res) => {
         if (activeOrder) {
             return res.status(400).send({ message: "You have an order in progress. Wait until it is delivered or cancel it first." })
         }
-        const myResult = await userModel.findOneAndDelete({ email: req.params.email, role: "customer" })
+        const myResult = await customerModel.findOneAndDelete({ email: req.params.email })
         if (myResult) {
             res.send({ message: "Account deleted !" })
         } else {
@@ -325,10 +348,7 @@ PharmEasyApp.get("/allCustomers/:email", async (req, res) => {
         if (!admin) {
             return res.status(403).send({ message: "You do not have access to this." })
         }
-        const myResult = await userModel.aggregate([
-            {
-                $match: { role: "customer" }
-            },
+        const myResult = await customerModel.aggregate([
             {
                 $lookup: {
                     from: "OrdersTbl",
@@ -539,26 +559,12 @@ PharmEasyApp.delete("/deleteProduct/:productId", async (req, res) => {
 // Delivery
 // ------------------------------------------------------------
 
-PharmEasyApp.get("/deliveryPoints", async (req, res) => {
-    try {
-        const myResult = await deliveryPointModel.find({ isActive: true }).sort({ pointName: 1 })
-        const allPoints = myResult.map((point) => {
-            return { ...point.toObject(), ...deliveryQuote(point.lat, point.lng) }
-        })
-        res.send({ allPoints: allPoints })
-    } catch (err) {
-        console.log(err)
-        res.status(500).send({ message: "Server error !" })
-    }
-})
-
-
-// { pointName } or { lat, lng } -> distance and delivery fee
+// { lat, lng } of the customer's pin -> distance and delivery fee
 PharmEasyApp.post("/deliveryFee", async (req, res) => {
     try {
-        const location = await findLocation(req.body.pointName, req.body.lat, req.body.lng)
+        const location = checkPin(req.body.lat, req.body.lng)
         if (!location) {
-            return res.status(400).send({ message: "Choose a delivery point." })
+            return res.status(400).send({ message: "Drop a pin on the map to choose where to deliver." })
         }
         const quote = deliveryQuote(location.lat, location.lng)
         if (quote.distanceKm > MAX_DISTANCE_KM) {
@@ -611,9 +617,9 @@ PharmEasyApp.post("/addOrder", async (req, res) => {
         }
 
         // 2. Delivery distance and fee
-        const location = await findLocation(order.pointName, order.lat, order.lng)
+        const location = checkPin(order.lat, order.lng)
         if (!location) {
-            return res.status(400).send({ message: "Choose a delivery point." })
+            return res.status(400).send({ message: "Drop a pin on the map to choose where to deliver." })
         }
         const quote = deliveryQuote(location.lat, location.lng)
         if (quote.distanceKm > MAX_DISTANCE_KM) {
@@ -676,7 +682,7 @@ PharmEasyApp.post("/addOrder", async (req, res) => {
             orderNo: orderNo,
             email: customer.email,
             items: items,
-            pointName: location.pointName,
+            pointName: order.area + ", " + order.wilayat, // shown as the delivery place on the dashboards
             lat: location.lat,
             lng: location.lng,
             wilayat: order.wilayat,
@@ -736,7 +742,7 @@ PharmEasyApp.get("/allOrders/:email", async (req, res) => {
             },
             {
                 $lookup: {
-                    from: "UsersTbl",
+                    from: "CustomersTbl",
                     localField: "email",
                     foreignField: "email",
                     as: "userData"

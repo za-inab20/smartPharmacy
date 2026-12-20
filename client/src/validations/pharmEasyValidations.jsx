@@ -118,8 +118,9 @@ export const addToCartValidationSchema = (rxRequired) => yup.object({
 
 
 export const paymentValidationSchema = yup.object({
-    pointName: yup.string()
-        .required("Choose a delivery point"),
+    lat: yup.number()
+        .nullable()
+        .required("Drop a pin on the map to choose where to deliver"),
 
     wilayat: yup.string()
         .required("Choose your wilayat"),

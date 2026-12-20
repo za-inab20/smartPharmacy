@@ -1,8 +1,9 @@
-// Run: node makeAdmin.js admin@gmail.com
-// Changes that user's role to "admin" in the database.
+// Run: node makeAdmin.js someone@example.com
+// Moves a customer account into EmployeesTbl as an admin, or changes an employee's role to admin.
 import "dotenv/config"
 import mongoose from "mongoose"
-import userModel from "./models/user.js"
+import customerModel from "./models/customer.js"
+import employeeModel from "./models/employee.js"
 
 const email = process.argv[2]
 if (!email) {
@@ -11,10 +12,17 @@ if (!email) {
 }
 
 await mongoose.connect(process.env.MONGO_URL)
-const user = await userModel.findOneAndUpdate({ email: email }, { role: "admin" }, { new: true })
-if (user) {
-    console.log(`Done: ${user.email} is now "${user.role}". Log out and log in again.`)
+const employee = await employeeModel.findOneAndUpdate({ email: email }, { role: "admin" }, { new: true })
+if (employee) {
+    console.log(`Done: ${email} is now an admin. Log out and log in again.`)
 } else {
-    console.log(`No user found with email ${email}`)
+    const customer = await customerModel.findOne({ email: email })
+    if (customer) {
+        await employeeModel.create({ email: customer.email, password: customer.password, userName: customer.userName, phone: customer.phone, role: "admin" })
+        await customerModel.deleteOne({ _id: customer._id })
+        console.log(`Done: ${email} was moved from customers to employees as an admin. Log out and log in again.`)
+    } else {
+        console.log(`No user found with email ${email}`)
+    }
 }
 await mongoose.disconnect()

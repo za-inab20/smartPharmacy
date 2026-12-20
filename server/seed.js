@@ -1,17 +1,18 @@
 // Fills the database with starting data:  npm run seed
-// WARNING: deletes all users, products, delivery points and orders first.
+// WARNING: deletes all customers, employees, products and orders first.
 import "dotenv/config"
 import mongoose from "mongoose"
 import bcrypt from "bcrypt"
-import userModel from "./models/user.js"
+import customerModel from "./models/customer.js"
+import employeeModel from "./models/employee.js"
 import productModel from "./models/product.js"
-import deliveryPointModel from "./models/deliveryPoint.js"
 import orderModel from "./models/order.js"
 
 // Password for every account the seed creates, set as SEED_PASSWORD in .env
 const seedPassword = process.env.SEED_PASSWORD
 
-const deliveryPoints = [
+// Sample places in Muscat, used as the pinned location of the sample orders
+const places = [
     { pointName: "Al Amerat", wilayat: "Al Amerat", lat: 23.522, lng: 58.495 },
     { pointName: "Al Khoudh Souq", wilayat: "Seeb", lat: 23.61, lng: 58.178 },
     { pointName: "Al Khuwair", wilayat: "Bawshar", lat: 23.5927, lng: 58.429 },
@@ -38,7 +39,7 @@ const products = [
 ]
 
 const users = [
-    { userName: "User 1", email: "user1@example.com", phone: "9123 4567", role: "customer", defaultPoint: "Muscat Grand Mall" },
+    { userName: "User 1", email: "user1@example.com", phone: "9123 4567", role: "customer", defaultLocation: { lat: 23.5869, lng: 58.3955 } },
     { userName: "User 2", email: "user2@example.com", phone: "9234 5678", role: "customer" },
     { userName: "User 3", email: "user3@example.com", phone: "9345 6789", role: "customer" },
     { userName: "User 4", email: "user4@example.com", phone: "9456 7890", role: "customer" },
@@ -79,20 +80,23 @@ const seed = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URL)
         console.log("Database connected ! Clearing old data...")
-        await userModel.deleteMany()
+        await customerModel.deleteMany()
+        await employeeModel.deleteMany()
         await productModel.deleteMany()
-        await deliveryPointModel.deleteMany()
         await orderModel.deleteMany()
 
-        const points = await deliveryPointModel.insertMany(deliveryPoints)
         const productDocs = await productModel.insertMany(products)
         const encryptedPassword = await bcrypt.hash(seedPassword, 10)
-        await userModel.insertMany(users.map((user) => ({ ...user, password: encryptedPassword })))
+        // Customers go in CustomersTbl (no role field), staff go in EmployeesTbl
+        const customers = users.filter((user) => user.role == "customer").map(({ role, ...user }) => ({ ...user, password: encryptedPassword }))
+        const employees = users.filter((user) => user.role != "customer").map((user) => ({ ...user, password: encryptedPassword }))
+        await customerModel.insertMany(customers)
+        await employeeModel.insertMany(employees)
 
         let orderNumber = 10450
         for (const [email, lines, pointName, status, paymentMethod, daysAgo, address, deliveryNote = ""] of orders) {
             const customer = users.find((user) => user.email == email)
-            const point = points.find((p) => p.pointName == pointName)
+            const point = places.find((p) => p.pointName == pointName)
             const items = lines.map(([productName, qty, note = "", rxFile = ""]) => {
                 const product = productDocs.find((p) => p.productName == productName)
                 return {
@@ -118,7 +122,7 @@ const seed = async () => {
                 orderNo: "PE-" + orderNumber++,
                 email: email,
                 items: items,
-                pointName: point.pointName,
+                pointName: address.area + ", " + address.wilayat,
                 lat: point.lat,
                 lng: point.lng,
                 way: "",
@@ -142,7 +146,7 @@ const seed = async () => {
             await orderModel.collection.updateOne({ _id: newOrder._id }, { $set: { createdAt: placedAt } })
         }
 
-        console.log(`Added ${points.length} delivery points, ${productDocs.length} products, ${users.length} users and ${orders.length} orders.`)
+        console.log(`Added ${productDocs.length} products, ${customers.length} customers, ${employees.length} employees and ${orders.length} orders.`)
         console.log("Every account uses the SEED_PASSWORD from .env")
     } catch (err) {
         console.log(err)

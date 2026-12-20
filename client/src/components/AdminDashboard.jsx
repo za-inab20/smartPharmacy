@@ -121,7 +121,7 @@ export default function AdminDashboard() {
                                 <th>Order</th>
                                 <th>Customer</th>
                                 <th>Date</th>
-                                <th>Delivery point</th>
+                                <th>Delivery location</th>
                                 <th>Payment</th>
                                 <th className="text-end">Fee</th>
                                 <th className="text-end">Total</th>

@@ -1,30 +1,25 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Container, Row, Col, FormGroup, Label, Input, Button, Alert } from "reactstrap"
 import { Formik, Form, Field, ErrorMessage } from "formik"
 import { useDispatch, useSelector } from "react-redux"
 import { useNavigate } from "react-router-dom"
-import { updateUserThunk, changePasswordThunk, defaultPointThunk, deleteUserThunk, logout } from "../features/userSlice.jsx"
-import { getPointsThunk } from "../features/orderSlice.jsx"
+import { updateUserThunk, changePasswordThunk, defaultLocationThunk, deleteUserThunk, logout } from "../features/userSlice.jsx"
+import LocationPicker from "./LocationPicker"
 import { profileValidationSchema, passwordValidationSchema } from "../validations/pharmEasyValidations.jsx"
-import { omr } from "../data/pharmEasyData.jsx"
 
 
 export default function Settings() {
     const [profileMessage, setProfileMessage] = useState(null)
     const [passwordMessage, setPasswordMessage] = useState(null)
     const [pointMessage, setPointMessage] = useState(null)
+    const [newPin, setNewPin] = useState(null)
     const [accountMessage, setAccountMessage] = useState(null)
     const [askDelete, setAskDelete] = useState(false)
 
     const dispatch = useDispatch()
     const navigate = useNavigate()
     const currentUser = useSelector((state) => state.user.currentUser)
-    const points = useSelector((state) => state.order.points)
     const isCustomer = currentUser.role == "customer"
-
-    useEffect(() => {
-        if (isCustomer) dispatch(getPointsThunk())
-    }, [dispatch, isCustomer])
 
     // Each result is { ok, text } so the box can be green or red
     const resultMessage = (result, thunk) => {
@@ -44,9 +39,11 @@ export default function Settings() {
         if (changePasswordThunk.fulfilled.match(result)) resetForm()
     }
 
-    const handleDefaultPoint = async (e) => {
-        const result = await dispatch(defaultPointThunk({ email: currentUser.email, defaultPoint: e.target.value }))
-        setPointMessage(resultMessage(result, defaultPointThunk))
+    // pin = { lat, lng } to save, or null to remove the saved location
+    const handleDefaultLocation = async (pin) => {
+        const result = await dispatch(defaultLocationThunk({ email: currentUser.email, lat: pin ? pin.lat : null, lng: pin ? pin.lng : null }))
+        setPointMessage(resultMessage(result, defaultLocationThunk))
+        if (defaultLocationThunk.fulfilled.match(result)) setNewPin(null)
     }
 
     const handleLogout = () => {
@@ -74,7 +71,7 @@ export default function Settings() {
         <>
             <Container className="py-2" style={{ maxWidth: "800px" }}>
                 <h1>Settings</h1>
-                <p className="muted-text">Manage your profile, password and delivery point.</p>
+                <p className="muted-text">Manage your profile, password and delivery location.</p>
 
                 {/* Profile */}
                 <div className="pe-box p-4">
@@ -143,27 +140,29 @@ export default function Settings() {
                     </Formik>
                 </div>
 
-                {/* Default delivery point (customers only) */}
+                {/* Saved delivery location (customers only) */}
                 {
                     (isCustomer) &&
                     <div className="pe-box p-4">
-                        <h5>Default delivery point</h5>
-                        <p className="small muted-text">Pre-selected at checkout. You can still change it for each order.</p>
-                        <FormGroup className="m-0">
-                            <Label for="defaultPoint" className="p-1">Delivery point</Label>
-                            <Input id="defaultPoint" type="select" value={currentUser.defaultPoint || ""} onChange={handleDefaultPoint}>
-                                <option value="">No default</option>
-                                {
-                                    points.map((point) => {
-                                        return (
-                                            <option key={point._id} value={point.pointName}>
-                                                {point.pointName} · {point.distanceKm} km · {omr(point.deliveryFee)}
-                                            </option>
-                                        )
-                                    })
-                                }
-                            </Input>
-                        </FormGroup>
+                        <h5>Saved delivery location</h5>
+                        <p className="small muted-text">Your pin is placed on the map at checkout. You can still move it for each order.</p>
+                        <LocationPicker
+                            pin={newPin || currentUser.defaultLocation}
+                            onPick={setNewPin}
+                            height={260}
+                            label={newPin ? "New pin (not saved yet)" : "Saved location"}
+                        />
+                        <div className="d-flex flex-wrap gap-2 mt-3">
+                            <Button className="ovel-btn btn-pe" type="button" disabled={!newPin} onClick={() => handleDefaultLocation(newPin)}>Save location</Button>
+                            {
+                                (currentUser.defaultLocation && !newPin) &&
+                                <Button className="ovel-btn btn-pe-outline" type="button" onClick={() => handleDefaultLocation(null)}>Remove saved location</Button>
+                            }
+                            {
+                                (newPin) &&
+                                <Button className="ovel-btn btn-pe-outline" type="button" onClick={() => setNewPin(null)}>Cancel</Button>
+                            }
+                        </div>
                         {showMessage(pointMessage)}
                     </div>
                 }

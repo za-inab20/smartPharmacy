@@ -4,22 +4,7 @@ import axios from "axios";
 
 const serverURL = "https://smartpharmacy-11.onrender.com";
 
-// Get delivery points
-export const getPointsThunk = createAsyncThunk(
-    "orderSlice/getPointsThunk",
-    async (_, { rejectWithValue }) => {
-        try {
-            const myResult = await axios.get(serverURL + "/deliveryPoints");
-            return myResult.data;
-        } catch (error) {
-            return rejectWithValue(
-                error.response?.data?.message || "Error !"
-            );
-        }
-    }
-);
-
-// Calculate delivery fee
+// Calculate delivery fee from the customer's pin: { lat, lng }
 export const deliveryFeeThunk = createAsyncThunk(
     "orderSlice/deliveryFeeThunk",
     async (locationData, { rejectWithValue }) => {
@@ -161,7 +146,6 @@ export const allCustomersThunk = createAsyncThunk(
 
 // Initial State
 const initialState = {
-    points: [],
     quote: null,
     quoteError: null,
 
@@ -191,11 +175,6 @@ const orderSlice = createSlice({
 
     extraReducers: (builder) => {
         builder
-
-            // Delivery points
-            .addCase(getPointsThunk.fulfilled, (state, action) => {
-                state.points = action.payload.allPoints;
-            })
 
             // Delivery fee
             .addCase(deliveryFeeThunk.pending, (state) => {

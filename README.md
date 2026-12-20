@@ -57,14 +57,22 @@ delivery fee  = 0.500 OMR + 0.080 OMR × road distance
 
 The pharmacy's location is `PHARMACY_LAT` / `PHARMACY_LNG` in `server/.env`.
 
-## Map (to do)
+## Database collections
 
-`client/src/components/MapPlaceholder.jsx` is a placeholder. When the map is added, call
-`onPick({ lat, lng })` when a pin is dropped. The Payment page sends `lat` / `lng` to the server and the
-server already calculates the fee from them.
+- `CustomersTbl`: customers (anyone who signs up on the website). No role field.
+- `EmployeesTbl`: pharmacists, drivers and admins (`role` field). Only an admin can add them.
+- `ProductsTbl`, `OrdersTbl`
+
+An email can only belong to one account across both collections. To move old data from `UsersTbl`, run
+`node migrateUsers.js` in `server/`, then `node migrateUsers.js --drop` once it says OK.
+
+## Map
+
+`client/src/components/LocationPicker.jsx` (Leaflet + OpenStreetMap). At checkout the customer taps the map
+or uses their current location to drop a pin. The pin's `lat` / `lng` is sent to the server, which works out
+the delivery fee. Customers can save a pin in Settings (`defaultLocation`).
 
 ## Not done yet
 
-- Map and current location (placeholder only)
 - Prescription upload saves the file name only, not the file
 - Online card payment is a form only; nothing is charged or sent

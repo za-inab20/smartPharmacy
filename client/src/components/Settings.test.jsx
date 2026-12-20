@@ -23,7 +23,7 @@ const renderSettings = () => {
                     email: "pharmacist@pharmeasy.om",
                     phone: "91234567",
                     role: "pharmacist",
-                    defaultPoint: null
+                    defaultLocation: null
                 },
                 message: null,
                 isLoading: false,
