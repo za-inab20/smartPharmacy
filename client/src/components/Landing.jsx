@@ -133,7 +133,6 @@ export default function Landing() {
                         <Col lg={6}>
                             <p className="fw-bold"><FaCheck className="text-primary" /> &nbsp; Upload a photo or PDF in seconds</p>
                             <p className="fw-bold"><FaCheck className="text-primary" /> &nbsp; Reviewed before anything is dispensed</p>
-                            <p className="fw-bold m-0"><FaCheck className="text-primary" /> &nbsp; We message you if something is missing</p>
                         </Col>
                     </Row>
                 </div>

@@ -62,12 +62,11 @@ The pharmacy's location is `PHARMACY_LAT` / `PHARMACY_LNG` in `server/.env`.
 - `CustomersTbl`: customers (anyone who signs up on the website). No role field.
 - `EmployeesTbl`: pharmacists, drivers and admins (`role` field). Only an admin can add them.
 - `CategoriesTbl`: product categories (name, description, position, prescription-only, shown in shop).
-  The admin manages them in the dashboard's Categories tab. To add the 8 starting categories to an existing
-  database without reseeding, run `node addCategories.js` in `server/`.
+  The admin manages them in the dashboard's Categories tab. If the collection is empty when the server starts,
+  the 8 starting categories are added automatically.
 - `ProductsTbl`, `OrdersTbl`
 
-An email can only belong to one account across both collections. To move old data from `UsersTbl`, run
-`node migrateUsers.js` in `server/`, then `node migrateUsers.js --drop` once it says OK.
+An email can only belong to one account across both collections.
 
 ## Map
 

@@ -1,4 +1,4 @@
-// The starting categories, used by seed.js and addCategories.js
+// The starting categories, used by seed.js and by index.js when CategoriesTbl is empty
 const defaultCategories = [
     { categoryName: "Pain relief", description: "Paracetamol, ibuprofen and more", sortOrder: 1, rxRequired: false },
     { categoryName: "Vitamins", description: "Daily vitamins and supplements", sortOrder: 2, rxRequired: false },
